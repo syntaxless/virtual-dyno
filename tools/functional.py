@@ -19,7 +19,7 @@ import sys
 
 from playwright.async_api import async_playwright
 
-from common import COUNTUP_MS, GPX, LOG, open_page
+from common import COUNTUP_MS, GPX, LOG, URL, open_page
 
 OWNER_LOG = "GolfR_NewEngine_4thGearPull_10_01_2026.csv"
 results = []
@@ -1005,6 +1005,39 @@ async def app_bridge(browser):
     await ctx.close()
 
 
+async def shared_chart(browser):
+    """A shared chart link carries the shown curve after the #: opening it draws the same peaks, with no log and no GPS,
+    and a damaged link says so."""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    await pg.set_input_files("#file", {"name": "GolfR_2026-12-01_170503.csv", "mimeType": "text/csv",
+                                       "buffer": synth_pull(lambda t, rpm: rpm / 67).encode()})
+    await pg.wait_for_timeout(COUNTUP_MS)
+    link = await pg.evaluate("() => dynoShareLink()")
+    tiles = await pg.evaluate("() => ['s1','s2','s3'].map(i => document.querySelector('#'+i+' .n').textContent)")
+    curve = await pg.evaluate("() => dynoCurve()")
+    await ctx.close()
+    check("shared_chart: the link is on the site, with the chart after #c=", link.startswith("https://dyno.turboloser.co/#c=") and len(link) < 6000,
+          f"{len(link)} characters")
+    check("shared_chart: dynoCurve gives the app the shown curve", curve and curve["u"] == "RPM" and len(curve["c"]) > 10)
+    page = URL + link[link.index("#"):]
+    ctx, pg, errs2 = await open_page(browser, expand=True)
+    await pg.goto(page)
+    await pg.wait_for_timeout(COUNTUP_MS)
+    st = await pg.evaluate("""() => ({tiles: ['s1','s2','s3'].map(i => document.querySelector('#'+i+' .n').textContent),
+        msg: document.getElementById('msg').textContent, print: document.getElementById('print').disabled, cur: cur && cur.length})""")
+    # The link keeps 0.1 HP, so a peak right on a half can round the other way: within 1.
+    same = all(abs(int(a) - int(b)) <= 1 for a, b in zip(st["tiles"], tiles)) if "–" not in st["tiles"] else False
+    check("shared_chart: opening the link draws the same peaks (within 1)", same and st["cur"] > 10, f"{st['tiles']} vs {tiles}")
+    check("shared_chart: it says it is a shared chart, by name, and Print is off",
+          "GolfR_2026-12-01_170503" in st["msg"] and st["print"], st["msg"])
+    await pg.goto(URL + "#c=AAAA")
+    await pg.wait_for_timeout(600)
+    bad = await pg.evaluate("() => document.getElementById('msg').className")
+    check("shared_chart: a damaged link shows an error", "err" in bad)
+    check("shared_chart: no page errors", not errs and not errs2, "; ".join((errs + errs2)[:3]))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
@@ -1020,6 +1053,7 @@ async def main():
         await vehicle_profile(browser)
         await two_way_coasts(browser)
         await app_bridge(browser)
+        await shared_chart(browser)
         await weather_pressure_temp(browser)
         if LOG:
             await with_log(browser)
