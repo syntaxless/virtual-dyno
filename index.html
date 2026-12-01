@@ -123,6 +123,8 @@ summary:focus-visible{outline:1px dashed var(--hi);outline-offset:3px}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px 16px}
 .opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 22px;margin-top:14px;align-items:end}
 .opts .sl{margin-top:0}
+#acct{margin-bottom:12px}#acct .ar{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:end}#acct .ar .sl{margin-top:0;min-width:220px;flex:0 1 320px}
+#acct .acts{margin-left:auto}#acform input,#acct .ar input{font:inherit;font-size:20px}#acct .wr{max-width:640px}
 label.f{position:relative}
 label.f[data-src]::after{content:attr(data-src);position:absolute;right:24px;bottom:5px;font-size:16px;line-height:1;color:var(--s2);pointer-events:none}
 label.f[data-src=typed]::after{color:var(--dim)}
@@ -256,6 +258,15 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
  </section>
   <fieldset class="cond"><legend><button type="button" class="tg" id="condtg" aria-expanded="true" aria-controls="condbody">Car &amp; Conditions</button></legend>
    <div id="condbody">
+   <div id="acct">
+    <div class="ar"><label class="sl" id="carl" hidden>Your Garage<select id="gcar"></select></label><label class="sl" id="cnl" hidden>New Car Name<input type="text" id="carname" maxlength="60" autocomplete="off" spellcheck="false"></label><span class="acts"><button class="btn" id="carsave" type="button" hidden>Save to car</button><button class="btn" id="acbtn" type="button">Sign in</button></span></div>
+    <div id="acform" hidden>
+     <div class="wr"><label class="wl wp">Email<input type="email" id="acmail" autocomplete="email" spellcheck="false"></label><label class="wl" id="accl" hidden>Code<input type="text" id="accode" inputmode="numeric" autocomplete="one-time-code"></label></div>
+     <button class="btn" id="acsend" type="button">Email me a code</button> <button class="btn" id="acgo" type="button" hidden>Sign in</button>
+     <p class="hint" style="margin:6px 0 0">Optional. One account for this dyno, the Dyno Logger app and <a href="https://dragondrive.turboloser.co/" target="_blank" rel="noopener">Dragon Drive</a>, so your cars and their details are the same in all three. A new email makes an account, under Dragon Drive's <a href="https://dragondrive.turboloser.co/terms.html" target="_blank" rel="noopener">Terms</a> and <a href="https://dragondrive.turboloser.co/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>. Your logs and GPS files are never uploaded.</p>
+    </div>
+    <div class="msg" id="acmsg"></div>
+   </div>
    <div class="fields" id="fields"></div>
    <div class="opts">
    <label class="sl">Speed Source (Log or GPS)<select id="spd"><option value="ecu">Cobb speed as logged</option><option value="cal">Cobb speed scaled to GPS</option><option value="gps">GPS speed (RaceBox or Dragy)</option></select></label>
@@ -297,7 +308,7 @@ function corrFactor(std,T,pd,pt){
   return 1}
 // A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast-down, or typed by hand.
 // Fields with no tag still hold the page's default. The tag is CSS (label[data-src]::after), so Print, which reads the label text, never sees it.
-const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",car:"From the car in the Dyno Logger app",typed:"Entered by hand"};
+const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",car:"From your garage",typed:"Entered by hand"};
 const fieldLabel=id=>{const l=$('#'+id)&&$('#'+id).closest('label.f');return l||null};
 function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src=kind;l.title=SRC[kind]}else{delete l.dataset.src;l.removeAttribute('title')}}
 const srcOf=id=>{const l=fieldLabel(id);return l?l.dataset.src||'':''};
@@ -1092,6 +1103,71 @@ document.querySelectorAll('#phos button').forEach(b=>b.onclick=()=>setPhos(b.dat
 const P0=document.documentElement.dataset.phosphor;setPhos(['green','color'].includes(P0)?P0:'green',false);
 for(const [b,p] of [['condtg','condbody'],['howtg','howbody']])$('#'+b).onclick=function(){const o=this.getAttribute('aria-expanded')==='true';this.setAttribute('aria-expanded',String(!o));$('#'+p).hidden=o;this.closest('fieldset').classList.toggle('shut',o)};
 {const d=document.documentElement;if(d.classList.contains('bt')){const end=()=>{d.classList.remove('bt');removeEventListener('pointerdown',end);removeEventListener('keydown',end)};addEventListener('pointerdown',end);addEventListener('keydown',end);setTimeout(end,2300)}}
+/* One account and one garage (logger 1.2 build 5, the owner's request 2026-12-01): an optional Dragon Drive account,
+   shared with the Dyno Logger app and Dragon Drive. Signed in, Your Garage lists the account's cars; picking one fills
+   the car's fields with the `car` tag (so the log, GPS, weather, a coast-down and typing still win), and Save to car
+   writes every tagged car field back. Requests go to Dragon Drive's Supabase only after the visitor signs in (or, on a
+   later visit, while a session is kept in localStorage `dyno-account`). Only the garage is read and written:
+   dragon-drive supabase/garage-sync.sql's garage_put, a compare-and-set that never touches drives. Dragon Drive stores the
+   fields in metric (CARMAP). Inside the logger app the app syncs the garage itself, so this is hidden there. */
+const ACC={url:'https://wvvqxedrjyqgvjmdzsws.supabase.co',key:'sb_publishable_4vr932RNVitzY40hs4g0nA_xfH_KX2J',K:'dyno-account',C:'dyno-car'};
+const LBKG=.45359237,PLACE='My vehicle',NEWCAR='+new';
+const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1]];
+let acc=null,gar=null;
+try{acc=JSON.parse(localStorage.getItem(ACC.K)||'null')}catch{acc=null}
+const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno);
+function keepAcc(x){acc=x;try{x?localStorage.setItem(ACC.K,JSON.stringify(x)):localStorage.removeItem(ACC.K)}catch{/* kept for this visit only */}}
+async function acAuth(path,body){const r=await fetch(ACC.url+'/auth/v1/'+path,{method:'POST',headers:{apikey:ACC.key,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.msg||j.error_description||j.message||'Sign-in failed');return j}
+const fromAuth=j=>({access:j.access_token,refresh:j.refresh_token,exp:Date.now()+(j.expires_in||3600)*1000,uid:j.user&&j.user.id,email:j.user&&j.user.email});
+async function acToken(){if(!acc)return null;if(Date.now()>acc.exp-60000){try{keepAcc(fromAuth(await acAuth('token?grant_type=refresh_token',{refresh_token:acc.refresh})))}
+  catch{if(navigator.onLine!==false)keepAcc(null);return null}}return acc.access}
+async function acApi(path,opt={}){const t=await acToken();if(!t){acShow();throw new Error('Signed out. Sign in again.')}
+  const r=await fetch(ACC.url+path,{...opt,headers:{apikey:ACC.key,Authorization:'Bearer '+t,'Content-Type':'application/json'}});const j=await r.json().catch(()=>null);
+  if(!r.ok){const m=j&&(j.message||j.msg)||'';throw new Error(/garage_put/.test(m)||r.status==404?"Dragon Drive isn't ready for garage sync yet.":m||'Dragon Drive answered '+r.status)}return j}
+async function readGarage(){const rows=await acApi('/rest/v1/snapshots?select=at:data->settingsAt,vehicles:data->settings->vehicles,garage:data->settings->garage&user_id=eq.'+acc.uid);
+  const g=rows&&rows[0]||{};return{at:+g.at||0,vehicles:Array.isArray(g.vehicles)?g.vehicles.filter(x=>typeof x=='string'):[],garage:g.garage&&typeof g.garage=='object'?g.garage:{}}}
+const carOf=n=>(gar&&gar.garage[n]&&gar.garage[n].dyno)||{};
+const realCars=()=>gar?gar.vehicles.filter(n=>n!=PLACE||Object.keys(carOf(n)).length):[];
+function acMsg(...parts){say($('#acmsg'),...parts)}
+function acErr(e){const M=$('#acmsg'),b=document.createElement('span');b.className='bad';b.textContent=e.message||String(e);M.textContent='';M.append(b)}
+// Shows the signed-in or signed-out state; the garage select lists the account's cars and a New car entry.
+function acShow(){const on=!!acc;$('#acbtn').textContent=on?'Sign out':'Sign in';$('#carl').hidden=$('#carsave').hidden=!on;if(on)$('#acform').hidden=true;
+  const sl=$('#gcar');sl.textContent='';let want='';try{want=localStorage.getItem(ACC.C)||''}catch{/* none */}
+  for(const n of realCars()){const o=document.createElement('option');o.value=o.textContent=n;sl.append(o)}
+  const o=document.createElement('option');o.value=NEWCAR;o.textContent='+ New car';sl.append(o);
+  sl.value=realCars().includes(want)?want:realCars()[0]||NEWCAR;$('#cnl').hidden=!on||sl.value!=NEWCAR}
+// Fills the picked car's fields (tag `car`); a field the last car filled and this one lacks goes back to the default.
+function pickCar(){const n=$('#gcar').value;$('#cnl').hidden=n!=NEWCAR;if(n==NEWCAR)return;try{localStorage.setItem(ACC.C,n)}catch{/* not kept */}
+  const d=carOf(n),c={};let reset=0;
+  for(const[id,k,f,r]of CARMAP){const v=+d[k];if(isFinite(v)&&d[k]!=null)c[id]=r?Math.round(v*f*r)/r:+(v*f).toPrecision(6);
+    else if(srcOf(id)=='car'){const F=FIELDS.find(x=>x[0]==id);$('#'+id).value=F[2];src(id,null);reset++}}
+  carFields(c);if(reset&&D&&!Object.keys(c).length)analyze(false);acMsg('Filled from ',[n],' where nothing measured the value.')}
+async function loadCars(){try{gar=await readGarage();acShow();if($('#gcar').value!=NEWCAR)pickCar();else acMsg('Signed in as ',[acc.email||''],'. Your garage is empty: name a car and Save to car.')}catch(e){acErr(e)}}
+// Writes every car field measured or typed here (any tag but `car`) into the car; untagged fields are defaults and
+// fields filled from the garage are left as the car has them. Reads again and retries if the garage changed elsewhere in between.
+async function saveCar(){let n=$('#gcar').value;if(n==NEWCAR)n=$('#carname').value.trim().slice(0,60);if(!n){acErr(new Error('Name the car first.'));return}
+  const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value;if(srcOf(id)&&srcOf(id)!='car'&&isFinite(v)&&!(id=='rpmpm'&&v<=0))vals[k]=v/f}
+  if(!Object.keys(vals).length){acErr(new Error('No field has a value of its own yet: load a log or type one first.'));return}
+  $('#carsave').disabled=true;
+  try{for(let i=0;i<3;i++){const g=await readGarage(),G={...g.garage},vs=[...g.vehicles];let name=vs.find(x=>x.toLowerCase()==n.toLowerCase())||n;
+      if(!vs.includes(name)){vs.push(name);G[name]={priv:true,key:Math.random().toString(36).slice(2,14)}}
+      const e={...(G[name]||{})};e.dyno={...(e.dyno||{}),...vals};G[name]=e;
+      const r=await acApi('/rest/v1/rpc/garage_put',{method:'POST',body:JSON.stringify({base_at:g.at,at:Date.now(),vehicles:vs,garage:G})});
+      if(r!='stale'){try{localStorage.setItem(ACC.C,name)}catch{/* not kept */}gar=await readGarage();acShow();$('#carname').value='';
+        const nv=Object.keys(vals).length;acMsg('Saved ',[String(nv)],nv==1?' field to ':' fields to ',[name],'. The Dyno Logger app and Dragon Drive get them on their next sync.');return}}
+    throw new Error('Your garage changed elsewhere while saving. Try again.')}catch(e){acErr(e)}finally{$('#carsave').disabled=false}}
+if(inApp())$('#acct').hidden=true;
+else{
+  $('#acbtn').onclick=()=>{if(acc){keepAcc(null);gar=null;acShow();acMsg('Signed out. Your cars stay in your account.')}else{$('#acform').hidden=!$('#acform').hidden;if(!$('#acform').hidden)$('#acmail').focus()}};
+  $('#acsend').onclick=async()=>{const m=$('#acmail').value.trim();if(!/@/.test(m)){acErr(new Error('Type your email first.'));return}
+    $('#acsend').disabled=true;try{await acAuth('otp',{email:m,create_user:true});$('#accl').hidden=$('#acgo').hidden=false;$('#acsend').textContent='Send again';$('#accode').focus();
+      acMsg('Code sent to ',[m],'. It is in the Dragon Drive sign-in email.')}catch(e){acErr(e)}finally{$('#acsend').disabled=false}};
+  $('#acgo').onclick=async()=>{$('#acgo').disabled=true;try{keepAcc(fromAuth(await acAuth('verify',{type:'email',email:$('#acmail').value.trim(),token:$('#accode').value.replace(/\s/g,'')})));$('#accode').value='';await loadCars()}
+    catch(e){acErr(e)}finally{$('#acgo').disabled=false}};
+  $('#gcar').onchange=pickCar;$('#carsave').onclick=saveCar;
+  acShow();if(acc)loadCars();
+}
 render();showShared();addEventListener("hashchange",showShared);
 count(location.pathname);
 // Installable and usable with no signal: sw.js keeps a copy of the page. Service workers need http(s), so a file:// copy skips this.
