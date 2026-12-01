@@ -226,7 +226,9 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   default. Save to car writes every car field with a tag other than `car` (measured or typed; defaults are left out) into
   the car with dragon-drive `supabase/garage-sync.sql`'s `garage_put` (compare-and-set on settingsAt, retried after a
   fresh read; never touches drives). Dragon Drive stores metric (`CARMAP`: curbKg loadKg cd areaM2 crr lossPct pedPct
-  rpmPerMph). Only the garage is read (`data->settings`); logs and GPS are never uploaded. Hidden inside the logger app,
+  rpmPerMph), and Save to car skips a value outside the range Dragon Drive accepts (`CARRANGE`). Both lists follow
+  dragon-drive's ecosystem contract (`contract/fields.json`, with the account rules and the dyno-run format in its
+  README); `python tools/contract.py ../dragon-drive` checks them. Only the garage is read (`data->settings`); logs and GPS are never uploaded. Hidden inside the logger app,
   which syncs the garage itself. `#acct` is outside `#fields` and `.opts`, so Print does not draw it. The Supabase URL and
   publishable key are Dragon Drive's (the same ones its web app ships).
 - **Shared charts** (logger 1.2, the owner chose share cards and links over accounts, 2026-12-01). `shareLink()` (also

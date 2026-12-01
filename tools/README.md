@@ -29,3 +29,6 @@ Environment variables:
 
 `data/synthetic.gpx` is a generated track (not a real drive) used for the GPS checks.
 The font is the site's own `fonts/vt323-latin-400-normal.woff2`; no test setup is needed for it.
+
+`python tools/contract.py ../dragon-drive` checks the garage fields (`CARMAP`, `CARRANGE`) against Dragon Drive's
+ecosystem contract (`contract/fields.json` in syntaxless/dragon-drive). Run it after changing a car field.

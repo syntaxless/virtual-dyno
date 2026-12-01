@@ -1113,6 +1113,8 @@ for(const [b,p] of [['condtg','condbody'],['howtg','howbody']])$('#'+b).onclick=
 const ACC={url:'https://wvvqxedrjyqgvjmdzsws.supabase.co',key:'sb_publishable_4vr932RNVitzY40hs4g0nA_xfH_KX2J',K:'dyno-account',C:'dyno-car'};
 const LBKG=.45359237,PLACE='My vehicle',NEWCAR='+new';
 const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1]];
+// The range Dragon Drive accepts for each stored value (dragon-drive contract/fields.json; tools/contract.py checks both lists).
+const CARRANGE={curbKg:[20,50000],loadKg:[0,5000],cd:[.05,2],areaM2:[.2,20],crr:[.001,.1],lossPct:[0,60],pedPct:[30,100],rpmPerMph:[10,250]};
 let acc=null,gar=null;
 try{acc=JSON.parse(localStorage.getItem(ACC.K)||'null')}catch{acc=null}
 const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno);
@@ -1147,7 +1149,7 @@ async function loadCars(){try{gar=await readGarage();acShow();if($('#gcar').valu
 // Writes every car field measured or typed here (any tag but `car`) into the car; untagged fields are defaults and
 // fields filled from the garage are left as the car has them. Reads again and retries if the garage changed elsewhere in between.
 async function saveCar(){let n=$('#gcar').value;if(n==NEWCAR)n=$('#carname').value.trim().slice(0,60);if(!n){acErr(new Error('Name the car first.'));return}
-  const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value;if(srcOf(id)&&srcOf(id)!='car'&&isFinite(v)&&!(id=='rpmpm'&&v<=0))vals[k]=v/f}
+  const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value,R=CARRANGE[k];if(srcOf(id)&&srcOf(id)!='car'&&isFinite(v)&&v/f>=R[0]&&v/f<=R[1])vals[k]=v/f}
   if(!Object.keys(vals).length){acErr(new Error('No field has a value of its own yet: load a log or type one first.'));return}
   $('#carsave').disabled=true;
   try{for(let i=0;i<3;i++){const g=await readGarage(),G={...g.garage},vs=[...g.vehicles];let name=vs.find(x=>x.toLowerCase()==n.toLowerCase())||n;
