@@ -993,6 +993,14 @@ async def app_bridge(browser):
     await pg.wait_for_timeout(300)
     last = await pg.evaluate("() => __msgs[__msgs.length - 1]")
     check("app_bridge: no pulls says so", last == {"type": "peaks", "pulls": 0}, str(last))
+    # The car preset fills fields nothing better filled, tagged `car`; a typed field and the log's own columns win.
+    await pg.evaluate("""() => { const el = document.getElementById('loss'); el.value = 17; el.dispatchEvent(new Event('input')) }""")
+    csv2 = with_cols(synth_pull(lambda t, rpm: rpm / 67), [("Curb Weight (lbs)", lambda rpm: 3450)])
+    await pg.evaluate("([c]) => dynoRun({csv: c, csvName: 'car.csv', car: {curb: 2900, load: 250, crr: 0.011, loss: 22, ped: 85, bogus: 5}})", [csv2])
+    await pg.wait_for_timeout(800)
+    f = await pg.evaluate("""() => Object.fromEntries(['curb', 'load', 'crr', 'loss', 'ped'].map(k => [k, [+document.getElementById(k).value, srcOf(k)]]))""")
+    check("app_bridge: the car fills untagged fields, tagged car", f["load"] == [250, "car"] and f["crr"] == [0.011, "car"] and f["ped"] == [85, "car"], str(f))
+    check("app_bridge: the log's column and a typed field win over the car", f["curb"] == [3450, "log"] and f["loss"] == [17, "typed"], str(f))
     check("app_bridge: no page errors", not errs, "; ".join(errs[:3]))
     await ctx.close()
 

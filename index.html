@@ -297,7 +297,7 @@ function corrFactor(std,T,pd,pt){
   return 1}
 // A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast-down, or typed by hand.
 // Fields with no tag still hold the page's default. The tag is CSS (label[data-src]::after), so Print, which reads the label text, never sees it.
-const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",typed:"Entered by hand"};
+const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",car:"From the car in the Dyno Logger app",typed:"Entered by hand"};
 const fieldLabel=id=>{const l=$('#'+id)&&$('#'+id).closest('label.f');return l||null};
 function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src=kind;l.title=SRC[kind]}else{delete l.dataset.src;l.removeAttribute('title')}}
 const srcOf=id=>{const l=fieldLabel(id);return l?l.dataset.src||'':''};
@@ -965,7 +965,14 @@ const read=f=>f&&f.text().then(tx=>{load(tx,f.name);if(D)count('log-loaded',1)})
 /* Dyno Logger app (iPhone): the app shows a bundled copy of this page in its Dyno tab and hands it a run with
    dynoRun({csv, csvName, gpx, gpxName}), the same as loading the log and then the GPS file here. toApp() sends the
    shown pull's peaks back through the app's "dyno" message handler; a browser has none, so nothing is sent there. */
-window.dynoRun=o=>{if(!o)return false;if(o.csv)load(o.csv,o.csvName||'run.csv');if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
+window.dynoRun=o=>{if(!o)return false;if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
+  if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
+// The app's car preset fills only fields nothing better filled (no tag, or an earlier car): the log, the GPS, the weather,
+// a coast-down and typing all win over it. Tagged `car`; a new log clears the tag like the others.
+function carFields(c){if(!c||typeof c!='object')return;let n=0;
+  for(const[id]of FIELDS){const x=+c[id];if(!(id in c)||!isFinite(x)||!fieldLabel(id))continue;const k=srcOf(id);if(k&&k!='car')continue;
+    $('#'+id).value=x;src(id,'car');n++}
+  if(n&&D)analyze(false)}
 function toApp(m){try{const h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno;if(h)h.postMessage(m)}catch{/* not in the app */}}
 fi.onchange=()=>{const f=fi.files[0];fi.value='';read(f)};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};dz.ondragleave=()=>dz.classList.remove('on');
