@@ -590,7 +590,7 @@ function render(){
   $('#cond').textContent=pulls.length?cond+(pulls[sel]&&isFinite(pulls[sel].rm)&&!D.gpsOnly?` · this pull is about ${pulls[sel].rm.toFixed(1)} RPM per MPH`:''):'';
   S.innerHTML=pulls.map((q,i)=>`<option value="${i}">Pull ${i+1}: ${q.lo.toLocaleString()}–${q.hi.toLocaleString()} ${AX.u}, ${q.dur.toFixed(1)} s</option>`).join('')||'<option>No pull selected</option>';
   S.disabled=!pulls.length;hov=-1;if(fresh)shown={};
-  if(!pulls.length){cur=null;['s1','s2','s3','s4'].forEach(i=>{roll(i,NaN);$('#'+i+' em').textContent=''});
+  if(!pulls.length){cur=null;['s1','s2','s3','s4'].forEach(i=>{roll(i,NaN);$('#'+i+' em').textContent=''});toApp({type:'peaks',pulls:0});
     if(D){const e=document.createElement('span'),b=document.createElement('b');e.id='nopull';e.className='bad';b.textContent='No full-throttle pulls found.';
       e.append(document.createElement('br'),b,' Log a clean pull with the pedal fully down, or lower the throttle position (%).');$('#msg').append(e)}
     $('#ro').textContent='';$('#print').disabled=true;fresh=false;draw();return}
@@ -599,6 +599,7 @@ function render(){
   const pk=f=>cur.reduce((b,q)=>q[f]>b[f]||!isFinite(b[f])?q:b),h=pk('hp'),t=pk('tq'),w=pk('hw'),b=pk('bp'),hasT=isFinite(t.tq),hasB=isFinite(b.bp);
   const at=q=>AX.u=='MPH'?Math.round(q.r)+' MPH':(Math.round(q.r/10)*10).toLocaleString()+' RPM';
   roll('s1',h.hp);roll('s2',hasT?t.tq:NaN);roll('s3',w.hw);roll('s4',hasB?b.bp:NaN,1,'N/A');
+  toApp({type:'peaks',pull:sel+1,pulls:pulls.length,axis:AX.u,hp:h.hp,hpAt:h.r,tq:hasT?t.tq:null,tqAt:hasT?t.r:null,whp:w.hw,boost:hasB?b.bp:null});
   $('#s1 em').textContent=`at ${at(h)}`;
   $('#s2 em').textContent=hasT?`at ${at(t)}`:'Enter RPM per MPH (under Car & Conditions) to get torque';
   $('#s3 em').textContent=`at ${at(w)}`;
@@ -961,6 +962,11 @@ $('#wxgeo').onclick=()=>{const M=$('#wxmsg'),bad=t=>{M.className='msg err';M.tex
 $('#wxdate').min='1940-01-01';$('#wxdate').max=new Date(Date.now()+15*864e5).toISOString().slice(0,10);
 const fi=$('#file'),dz=$('#drop');
 const read=f=>f&&f.text().then(tx=>{load(tx,f.name);if(D)count('log-loaded',1)});
+/* Dyno Logger app (iPhone): the app shows a bundled copy of this page in its Dyno tab and hands it a run with
+   dynoRun({csv, csvName, gpx, gpxName}), the same as loading the log and then the GPS file here. toApp() sends the
+   shown pull's peaks back through the app's "dyno" message handler; a browser has none, so nothing is sent there. */
+window.dynoRun=o=>{if(!o)return false;if(o.csv)load(o.csv,o.csvName||'run.csv');if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
+function toApp(m){try{const h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno;if(h)h.postMessage(m)}catch{/* not in the app */}}
 fi.onchange=()=>{const f=fi.files[0];fi.value='';read(f)};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};dz.ondragleave=()=>dz.classList.remove('on');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');read(e.dataTransfer.files[0])};

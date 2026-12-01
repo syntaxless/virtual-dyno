@@ -207,6 +207,12 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   `Driver + Cargo (lbs)`, `Drag Coefficient` and `Frontal Area (m2)` into `D.veh` (column means, dropped when out of a believable
   range), and `load()` fills those fields with the `log` tag unless they were typed, and names them in the log message.
   `functional.py`'s `vehicle_profile` checks it.
+- **Dyno Logger app bridge** (logger 1.2, the owner's request 2026-12-01: the dyno as a tab in the iPhone app, fed straight from a
+  run). The app bundles a copy of this page in a web view. `dynoRun({csv, csvName, gpx, gpxName})` does what loading the log and then
+  the GPS file does (`load()`, then `readGPS()` with a `File` built from the text), and `toApp()` posts `{type:'peaks', pull, pulls,
+  axis, hp, hpAt, tq, tqAt, whp, boost}` from `render()` (or `{type:'peaks', pulls:0}` with no pull) to
+  `window.webkit.messageHandlers.dyno`, which only the app has, so a browser sends nothing. The bundled copy opens from the app,
+  not from `dyno.turboloser.co`, so GoatCounter never counts it. `functional.py`'s `app_bridge` checks it.
 - **Density altitude inputs.** The air density comes from the `da`, `temp` and `humid` fields (DA is filled in
   automatically until the user types in it). Its pressure comes from, in order: the log's "Ambient Pressure" column
   (`atm.baro`, a measurement, so it always wins), then the weather answer's sea-level pressure (`pressure_msl`)

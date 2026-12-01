@@ -14,6 +14,7 @@ import asyncio
 import json
 import math
 import os
+import pathlib
 import sys
 
 from playwright.async_api import async_playwright
@@ -970,6 +971,32 @@ async def two_way_coasts(browser):
     check("no page errors", not errs_all, "; ".join(errs_all))
 
 
+async def app_bridge(browser):
+    """The Dyno Logger app's bridge: dynoRun() loads a log and a track as the upload boxes do, and the shown pull's
+    peaks go to a webkit "dyno" message handler when there is one (a browser has none, and nothing breaks)."""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    ok = await pg.evaluate("() => typeof dynoRun === 'function' && dynoRun(null) === false")
+    check("app_bridge: dynoRun is there and ignores nothing to load", ok)
+    await pg.evaluate("""() => { window.__msgs = []; window.webkit = {messageHandlers: {dyno: {postMessage: m => __msgs.push(m)}}} }""")
+    gpx = pathlib.Path(GPX).read_text()
+    csv = synth_pull(lambda t, rpm: rpm / 67)
+    await pg.evaluate("([c, g]) => dynoRun({csv: c, csvName: 'GolfR_2026-12-01_170503.csv', gpx: g, gpxName: 'GolfR_2026-12-01_170503.gpx'})",
+                      [csv, gpx])
+    await pg.wait_for_timeout(1500)
+    st = await pg.evaluate("() => ({log: logName, gps: gpsName, pulls: pulls.length, msgs: __msgs})")
+    check("app_bridge: the log and the track load", st["log"].startswith("GolfR_") and st["gps"].endswith(".gpx") and st["pulls"] >= 1,
+          f"{st['log']!r} {st['gps']!r} pulls={st['pulls']}")
+    last = st["msgs"][-1] if st["msgs"] else {}
+    check("app_bridge: peaks go back to the app", last.get("type") == "peaks" and (last.get("hp") or 0) > 50
+          and last.get("pull") == 1 and last.get("axis") == "RPM", str(last))
+    await pg.evaluate("() => dynoRun({csv: 'Time (sec),Engine Speed (RPM),Vehicle Speed (mph)\\n0,1000,10\\n0.1,1000,10'})")
+    await pg.wait_for_timeout(300)
+    last = await pg.evaluate("() => __msgs[__msgs.length - 1]")
+    check("app_bridge: no pulls says so", last == {"type": "peaks", "pulls": 0}, str(last))
+    check("app_bridge: no page errors", not errs, "; ".join(errs[:3]))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
@@ -984,6 +1011,7 @@ async def main():
         await logger_columns(browser)
         await vehicle_profile(browser)
         await two_way_coasts(browser)
+        await app_bridge(browser)
         await weather_pressure_temp(browser)
         if LOG:
             await with_log(browser)
