@@ -207,6 +207,22 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   `Driver + Cargo (lbs)`, `Drag Coefficient` and `Frontal Area (m2)` into `D.veh` (column means, dropped when out of a believable
   range), and `load()` fills those fields with the `log` tag unless they were typed, and names them in the log message.
   `functional.py`'s `vehicle_profile` checks it.
+- **Dyno Logger app bridge** (logger 1.2, the owner's request 2026-12-01: the dyno as a tab in the iPhone app, fed straight from a
+  run). The app bundles a copy of this page in a web view. `dynoRun({csv, csvName, gpx, gpxName})` does what loading the log and then
+  the GPS file does (`load()`, then `readGPS()` with a `File` built from the text), and `toApp()` posts `{type:'peaks', pull, pulls,
+  axis, hp, hpAt, tq, tqAt, whp, boost}` from `render()` (or `{type:'peaks', pulls:0}` with no pull) to
+  `window.webkit.messageHandlers.dyno`, which only the app has, so a browser sends nothing. The bundled copy opens from the app,
+  not from `dyno.turboloser.co`, so GoatCounter never counts it. `dynoRun()` also takes `car` (the app's garage preset: any of the
+  `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm`): after the log loads, `carFields()` fills only fields with no tag or an
+  earlier `car` tag, tagged `car`, so the log, GPS, weather, a coast-down and typing all win over the preset; a new log clears the tag
+  like the others. `functional.py`'s `app_bridge` checks it.
+- **Shared charts** (logger 1.2, the owner chose share cards and links over accounts, 2026-12-01). `shareLink()` (also
+  `window.dynoShareLink`, which the app calls) returns `https://dyno.turboloser.co/#c=<data>`: JSON `{v:1, n:name, u:'RPM'|'MPH',
+  k:conditions line, c:[[x, hp, tq, whp, boost, s], ...]}` of the shown curve (0.1 precision), deflated (`CompressionStream`
+  `deflate-raw`) and base64url. The `#` part never reaches a server, and no GPS goes in. On load and on `hashchange`, `showShared()`
+  draws such a link: it sets `cur` from it, fills the tiles and the conditions line, says "Shared chart: <name>", and turns Print
+  off (the fields under the chart are not the sharer's). A bad link shows an error line. `SITE` holds the domain; change it if
+  `CNAME` changes. `window.dynoCurve()` hands the app the shown curve for its share card. `functional.py`'s `shared_chart` checks it.
 - **Density altitude inputs.** The air density comes from the `da`, `temp` and `humid` fields (DA is filled in
   automatically until the user types in it). Its pressure comes from, in order: the log's "Ambient Pressure" column
   (`atm.baro`, a measurement, so it always wins), then the weather answer's sea-level pressure (`pressure_msl`)
