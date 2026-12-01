@@ -23,6 +23,8 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   (a log that parsed), `gps-loaded`, `demo` and `print` (a saved image). They show under Events in GoatCounter. It fires only when the host name is
   `dyno.turboloser.co` (and not under automation), so local copies, `file://` tests and `smoke.py`'s localhost
   server never send it and the "nothing outside the site" checks still hold. Change the host test there if `CNAME` changes.
+  The other exception is the optional account (below): Dragon Drive's Supabase, only after a visitor signs in, or on a later
+  visit while a session is kept in localStorage `dyno-account`. Tests never have a session, so they see no request.
 
 ## Workflow
 
@@ -216,6 +218,17 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm`): after the log loads, `carFields()` fills only fields with no tag or an
   earlier `car` tag, tagged `car`, so the log, GPS, weather, a coast-down and typing all win over the preset; a new log clears the tag
   like the others. `functional.py`'s `app_bridge` checks it.
+- **One account, one garage** (logger 1.2 build 5, the owner's request 2026-12-01: the dyno, the Dyno Logger app and Dragon
+  Drive as one optional ecosystem, each usable alone). `#acct` at the top of Car & Conditions: Sign in with an emailed code
+  (a new email makes a Dragon Drive account), then Your Garage (`#gcar`; `#car` is the header's car canvas) lists the
+  account's cars and + New car. Picking one fills the car fields through `carFields()` with the `car` tag (shown as "From
+  your garage"), so measured and typed values still win; a field the last car filled and this one lacks goes back to its
+  default. Save to car writes every car field with a tag other than `car` (measured or typed; defaults are left out) into
+  the car with dragon-drive `supabase/garage-sync.sql`'s `garage_put` (compare-and-set on settingsAt, retried after a
+  fresh read; never touches drives). Dragon Drive stores metric (`CARMAP`: curbKg loadKg cd areaM2 crr lossPct pedPct
+  rpmPerMph). Only the garage is read (`data->settings`); logs and GPS are never uploaded. Hidden inside the logger app,
+  which syncs the garage itself. `#acct` is outside `#fields` and `.opts`, so Print does not draw it. The Supabase URL and
+  publishable key are Dragon Drive's (the same ones its web app ships).
 - **Shared charts** (logger 1.2, the owner chose share cards and links over accounts, 2026-12-01). `shareLink()` (also
   `window.dynoShareLink`, which the app calls) returns `https://dyno.turboloser.co/#c=<data>`: JSON `{v:1, n:name, u:'RPM'|'MPH',
   k:conditions line, c:[[x, hp, tq, whp, boost, s], ...]}` of the shown curve (0.1 precision), deflated (`CompressionStream`
