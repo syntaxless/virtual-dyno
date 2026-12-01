@@ -986,12 +986,13 @@ async def app_bridge(browser):
     st = await pg.evaluate("() => ({log: logName, gps: gpsName, pulls: pulls.length, msgs: __msgs})")
     check("app_bridge: the log and the track load", st["log"].startswith("GolfR_") and st["gps"].endswith(".gpx") and st["pulls"] >= 1,
           f"{st['log']!r} {st['gps']!r} pulls={st['pulls']}")
-    last = st["msgs"][-1] if st["msgs"] else {}
+    pk = [m for m in st["msgs"] if m.get("type") == "peaks"]
+    last = pk[-1] if pk else {}
     check("app_bridge: peaks go back to the app", last.get("type") == "peaks" and (last.get("hp") or 0) > 50
           and last.get("pull") == 1 and last.get("axis") == "RPM", str(last))
     await pg.evaluate("() => dynoRun({csv: 'Time (sec),Engine Speed (RPM),Vehicle Speed (mph)\\n0,1000,10\\n0.1,1000,10'})")
     await pg.wait_for_timeout(300)
-    last = await pg.evaluate("() => __msgs[__msgs.length - 1]")
+    last = await pg.evaluate("() => __msgs.filter(m => m.type == 'peaks').pop()")
     check("app_bridge: no pulls says so", last == {"type": "peaks", "pulls": 0}, str(last))
     # The car preset fills fields nothing better filled, tagged `car`; a typed field and the log's own columns win.
     await pg.evaluate("""() => { const el = document.getElementById('loss'); el.value = 17; el.dispatchEvent(new Event('input')) }""")
@@ -1001,7 +1002,52 @@ async def app_bridge(browser):
     f = await pg.evaluate("""() => Object.fromEntries(['curb', 'load', 'crr', 'loss', 'ped'].map(k => [k, [+document.getElementById(k).value, srcOf(k)]]))""")
     check("app_bridge: the car fills untagged fields, tagged car", f["load"] == [250, "car"] and f["crr"] == [0.011, "car"] and f["ped"] == [85, "car"], str(f))
     check("app_bridge: the log's column and a typed field win over the car", f["curb"] == [3450, "log"] and f["loss"] == [17, "typed"], str(f))
+    # Every field, its value and its tag go to the app after each change, so the app can list what was measured.
+    fm = await pg.evaluate("() => __msgs.filter(m => m.type == 'fields').pop()")
+    by = {x["id"]: x for x in (fm or {}).get("fields", [])}
+    check("app_bridge: the fields and their tags go to the app",
+          len(by) == 15 and by["curb"]["src"] == "log" and by["curb"]["value"] == 3450 and by["loss"]["src"] == "typed"
+          and by["load"]["src"] == "car" and by["wind"]["src"] == "" and by["curb"]["label"].startswith("Curb Weight"), str(fm)[:300])
+    n = await pg.evaluate("() => __msgs.length")
+    await pg.evaluate("""() => { const el = document.getElementById('area'); el.value = 2.4; el.dispatchEvent(new Event('input')) }""")
+    await pg.wait_for_timeout(300)
+    new = await pg.evaluate("(n) => __msgs.slice(n).filter(m => m.type == 'fields')", n)
+    area = [x for x in (new[-1]["fields"] if new else []) if x["id"] == "area"]
+    check("app_bridge: typing a field sends the list again, once", len(new) == 1 and area and area[0]["src"] == "typed" and area[0]["value"] == 2.4,
+          f"{len(new)} messages")
     check("app_bridge: no page errors", not errs, "; ".join(errs[:3]))
+    await ctx.close()
+
+
+async def app_mode(browser):
+    """App mode (the Dyno Logger app sets window.dynoAppMode before the page runs, or passes app: true to dynoRun):
+    the banner, title bar, upload boxes, How It Works and footer are hidden, the results come first, there is no
+    boot-in, and the website without the flag is unchanged."""
+    vis = """() => Object.fromEntries(['.bar', '.head', '.drops', '#demo', '.notes', '.foot', '.ps1', '.main', '.cond']
+        .map(q => [q, !!document.querySelector(q) && document.querySelector(q).getClientRects().length > 0]))"""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    web = await pg.evaluate(vis)
+    check("app_mode: the website shows everything without the flag", all(web.values()), str(web))
+    await pg.evaluate("() => dynoRun({app: true})")
+    on = await pg.evaluate(vis)
+    check("app_mode: dynoRun({app: true}) hides what only the website needs",
+          not any(on[q] for q in ['.bar', '.head', '.drops', '#demo', '.notes', '.foot', '.ps1']) and on['.main'] and on['.cond'], str(on))
+    await ctx.close()
+    ctx = await browser.new_context(viewport={"width": 390, "height": 844})
+    await ctx.add_init_script("window.dynoAppMode = true")
+    pg = await ctx.new_page()
+    errs2 = []
+    pg.on("pageerror", lambda e: errs2.append(str(e)))
+    await pg.goto(URL)
+    await pg.wait_for_timeout(300)
+    st = await pg.evaluate("""() => ({inapp: document.documentElement.classList.contains('inapp'), boot: document.documentElement.classList.contains('bt'),
+        order: [...document.querySelectorAll('.main, .load, .cond')].map(e => [e.className, Math.round(e.getBoundingClientRect().top)]),
+        wide: document.documentElement.scrollWidth <= innerWidth})""")
+    check("app_mode: set before the page runs, with no boot-in", st["inapp"] and not st["boot"], str(st))
+    tops = dict((c.split()[0], t) for c, t in st["order"])
+    check("app_mode: results come first, then the messages, then Car & Conditions", tops["main"] < tops["load"] < tops["cond"], str(st["order"]))
+    check("app_mode: no sideways scroll on a phone", st["wide"])
+    check("app_mode: no page errors", not errs and not errs2, "; ".join((errs + errs2)[:3]))
     await ctx.close()
 
 
@@ -1053,6 +1099,7 @@ async def main():
         await vehicle_profile(browser)
         await two_way_coasts(browser)
         await app_bridge(browser)
+        await app_mode(browser)
         await shared_chart(browser)
         await weather_pressure_temp(browser)
         if LOG:

@@ -218,6 +218,16 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm`): after the log loads, `carFields()` fills only fields with no tag or an
   earlier `car` tag, tagged `car`, so the log, GPS, weather, a coast-down and typing all win over the preset; a new log clears the tag
   like the others. `functional.py`'s `app_bridge` checks it.
+  **App mode** (logger 1.2 build 6, the owner's request 2026-12-01: the logger's point is to use this dyno easily, while the
+  dyno stays its own website): the app sets `window.dynoAppMode` before the page runs (a `WKUserScript`), and `dynoRun()`
+  also takes `app: true` (`dynoApp()`). The head script then sets `html.inapp` and skips the boot-in, and the CSS hides the
+  title bar, the header (car and banner), Load Data's hint, upload boxes and demo button, How It Works, the footer and the
+  prompt line, and puts the results first (`.main{order:-1}`); Load Data's messages and the weather controls stay, under
+  the chart. The website never sets the flag, so nothing changes there. `functional.py`'s `app_mode` checks it.
+  **Field sources to the app**: `tellFields()` posts `{type:'fields', fields:[{id, label, value, src}], coast}` (every
+  `FIELDS` entry, its value, its tag or `''` for a default, and the `#coastmsg` text) after every `src()` change and every
+  `render()`, batched into one message with a `setTimeout`, only when the app's handler exists. The app lists it on the
+  run's result card and saves coast-down and typed car fields back to the car's details. `app_bridge` checks it.
 - **One account, one garage** (logger 1.2 build 5, the owner's request 2026-12-01: the dyno, the Dyno Logger app and Dragon
   Drive as one optional ecosystem, each usable alone). `#acct` at the top of Car & Conditions: Sign in with an emailed code
   (a new email makes a Dragon Drive account), then Your Garage (`#gcar`; `#car` is the header's car canvas) lists the

@@ -3,7 +3,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <script>try{let p;try{p=localStorage.getItem("dyno-phosphor")}catch{/* storage unavailable */}document.documentElement.dataset.phosphor=["green","color"].includes(p)?p:"green"}catch{/* no theme */}
-try{let s;try{s=sessionStorage.getItem("dyno-boot");sessionStorage.setItem("dyno-boot","1")}catch{/* storage unavailable */}if(!matchMedia("(prefers-reduced-motion:reduce)").matches&&(!s||location.hash=="#boot"))document.documentElement.classList.add("bt")}catch{/* no boot animation */}</script>
+try{if(window.dynoAppMode)document.documentElement.classList.add("inapp")}catch{/* not in the app */}
+try{let s;try{s=sessionStorage.getItem("dyno-boot");sessionStorage.setItem("dyno-boot","1")}catch{/* storage unavailable */}if(!window.dynoAppMode&&!matchMedia("(prefers-reduced-motion:reduce)").matches&&(!s||location.hash=="#boot"))document.documentElement.classList.add("bt")}catch{/* no boot animation */}</script>
 <title>Online Virtual Dyno</title>
 <meta name="description" content="Estimate horsepower and torque from a Cobb Accessport log or a RaceBox or Dragy GPS track, with weather and altitude corrections. Calibrated with a real-world dyno.">
 <link rel="canonical" href="https://dyno.turboloser.co/">
@@ -46,6 +47,14 @@ body{margin:0;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) 16px m
 .ph button[aria-pressed="true"]{background:var(--ink);color:var(--fg);text-decoration:none}
 .ph button:focus-visible{outline:1px dashed var(--ink);outline-offset:2px}
 @media (prefers-contrast:more){.crt{display:none}}
+/* App mode (html.inapp): the Dyno Logger app shows this page under its own title bar with a run already loaded, so the
+   banner, the upload boxes, How It Works and the footer are hidden and the results come first. The website never sets it. */
+html.inapp body{padding:0 0 env(safe-area-inset-bottom);background-image:none}
+html.inapp .win{border:0;border-radius:0;box-shadow:none}
+html.inapp :is(.bar,.head,.notes,.foot,.ps1,.load>legend,.load>.hint,.drops,#demo){display:none}
+html.inapp .main{order:-1}
+html.inapp .app{padding:12px 14px}
+html.inapp .load{border:0;margin:0;padding:0;min-width:0}
 .app{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;padding:16px 20px 12px;align-items:start}
 .boot{color:var(--mut);font-size:22px}
 .head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px 24px}
@@ -310,7 +319,7 @@ function corrFactor(std,T,pd,pt){
 // Fields with no tag still hold the page's default. The tag is CSS (label[data-src]::after), so Print, which reads the label text, never sees it.
 const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",car:"From your garage",typed:"Entered by hand"};
 const fieldLabel=id=>{const l=$('#'+id)&&$('#'+id).closest('label.f');return l||null};
-function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src=kind;l.title=SRC[kind]}else{delete l.dataset.src;l.removeAttribute('title')}}
+function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src=kind;l.title=SRC[kind]}else{delete l.dataset.src;l.removeAttribute('title')}tellFields()}
 const srcOf=id=>{const l=fieldLabel(id);return l?l.dataset.src||'':''};
 const clearSrc=()=>FIELDS.forEach(([id])=>{if(id!='crr'&&id!='cd'&&srcOf(id)!='typed')src(id,null)});   // crr: analyze() decides if an earlier fit still stands
 const P=()=>{const o={smooth:+$('#smooth').value};FIELDS.forEach(([id])=>o[id]=+$('#'+id).value);o.corr=$('#corr').value;o.spd=$('#spd').value;return o};
@@ -601,7 +610,7 @@ function render(){
   $('#cond').textContent=pulls.length?cond+(pulls[sel]&&isFinite(pulls[sel].rm)&&!D.gpsOnly?` · this pull is about ${pulls[sel].rm.toFixed(1)} RPM per MPH`:''):'';
   S.innerHTML=pulls.map((q,i)=>`<option value="${i}">Pull ${i+1}: ${q.lo.toLocaleString()}–${q.hi.toLocaleString()} ${AX.u}, ${q.dur.toFixed(1)} s</option>`).join('')||'<option>No pull selected</option>';
   S.disabled=!pulls.length;hov=-1;if(fresh)shown={};
-  if(!pulls.length){cur=null;['s1','s2','s3','s4'].forEach(i=>{roll(i,NaN);$('#'+i+' em').textContent=''});toApp({type:'peaks',pulls:0});
+  if(!pulls.length){cur=null;['s1','s2','s3','s4'].forEach(i=>{roll(i,NaN);$('#'+i+' em').textContent=''});toApp({type:'peaks',pulls:0});tellFields();
     if(D){const e=document.createElement('span'),b=document.createElement('b');e.id='nopull';e.className='bad';b.textContent='No full-throttle pulls found.';
       e.append(document.createElement('br'),b,' Log a clean pull with the pedal fully down, or lower the throttle position (%).');$('#msg').append(e)}
     $('#ro').textContent='';$('#print').disabled=true;fresh=false;draw();return}
@@ -616,7 +625,7 @@ function render(){
   $('#s3 em').textContent=`at ${at(w)}`;
   $('#s4 em').textContent=hasB?`at ${at(b)}`:D.gpsOnly?'Needs a log with a boost column':'No boost column found in this log';
   $('#ro').textContent=HINT;
-  if(fresh){fresh=false;replay()}else draw()}
+  tellFields();if(fresh){fresh=false;replay()}else draw()}
 
 function draw(){
   const c=$('#cv'),x=c.getContext('2d'),d=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight;
@@ -976,7 +985,7 @@ const read=f=>f&&f.text().then(tx=>{load(tx,f.name);if(D)count('log-loaded',1)})
 /* Dyno Logger app (iPhone): the app shows a bundled copy of this page in its Dyno tab and hands it a run with
    dynoRun({csv, csvName, gpx, gpxName}), the same as loading the log and then the GPS file here. toApp() sends the
    shown pull's peaks back through the app's "dyno" message handler; a browser has none, so nothing is sent there. */
-window.dynoRun=o=>{if(!o)return false;if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
+window.dynoRun=o=>{if(!o)return false;if(o.app)dynoApp(true);if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
   if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
 // The app's car preset fills only fields nothing better filled (no tag, or an earlier car): the log, the GPS, the weather,
 // a coast-down and typing all win over it. Tagged `car`; a new log clears the tag like the others.
@@ -984,6 +993,16 @@ function carFields(c){if(!c||typeof c!='object')return;let n=0;
   for(const[id]of FIELDS){const x=+c[id];if(!(id in c)||!isFinite(x)||!fieldLabel(id))continue;const k=srcOf(id);if(k&&k!='car')continue;
     $('#'+id).value=x;src(id,'car');n++}
   if(n&&D)analyze(false)}
+/* App mode: the app sets window.dynoAppMode before the page runs (or passes app:true to dynoRun) and the page hides
+   what only the website needs (html.inapp in the CSS). */
+function dynoApp(on){document.documentElement.classList.toggle('inapp',on!==false);return true}
+window.dynoApp=dynoApp;
+/* Each car and conditions field, its value and where it came from (the tag: log, gps, weather, coast, car, typed, or ''
+   for the page's default), sent to the app after every change so it can list what was measured. Batched to one message. */
+let fT=0;
+function tellFields(){if(fT||!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno))return;fT=setTimeout(()=>{fT=0;
+  const c=$('#coastmsg');
+  toApp({type:'fields',fields:FIELDS.map(([id,l])=>({id,label:l,value:$('#'+id).value===''?null:+$('#'+id).value,src:srcOf(id)})),coast:c?c.textContent.trim():null})},0)}
 function toApp(m){try{const h=window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno;if(h)h.postMessage(m)}catch{/* not in the app */}}
 /* Shared charts (logger 1.2: share a dyno chart as a link, with no account and no server). shareLink() packs the shown
    curve, its name and the conditions line into the link itself, after the #, deflated and base64url; the # part never
