@@ -354,6 +354,24 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   wind up to 3 m/s, GPS elevation noise up to 1 m) the error was under 0.001 in Cd and 0.0002 in Crr against a stated `sCd` of
   0.009 to 0.017, so the stated figure is cautious on exact physics; real roads (uneven grade, gusts, an unknown weight) will be worse.
   **Not yet checked against a real pair of coasts.**
+- **Road grade along the pull** (the owner's request, 2026-12-02). `pullGrade(T0,T1,p)` gives each pull its own grade, used in the
+  force as `m g sin(grade)`: with `<dl:relalt>` on every point of the pull, `gradeProf()` fits altitude against distance in a +-75 m
+  (`GW`) window at each GPS point and `analyze()` reads it per sample (`profAt`), so a crest or dip inside a pull is followed; with GPS
+  `<ele>` only it is `elev()`'s straight line for that pull (GPS elevation wanders too much for a profile); a typed grade, or no GPS, is
+  the Road Grade field as before. The field still shows the selected pull's straight-line grade with the `gps` tag. The conditions line
+  says the source and the range (`gradeTxt`), and `gradeLine()` adds `#grademsg` under the log message (removed and rebuilt by
+  `render()` like `#coastmsg`): the grade, its source and length, HP per 1% at the pull's top speed, and warnings in `--err`: steep (2%
+  or more), changing (2% or more along the pull), barometer and GPS elevation disagreeing, and a barometer that moves with speed.
+  `baroSpeed()` fits, over the whole GPS file, barometric altitude less GPS elevation as `a + b t + k v^2` (cabin pressure changes with
+  speed and the phone reads it as altitude); when k is over 3 standard errors the line says how many metres that is across the pull.
+  It only warns, it does not correct: not yet checked on a real drive. `elev(T0,T1,true)` forces GPS `<ele>`. `functional.py`'s
+  `grade_profile` checks it on a generated crest (+2% to -2%, which a straight line averages to about 0).
+- **RPM per MPH from tire size and gearing** (`#gearing`, a `<details>` under `.opts`, the owner's request 2026-12-02 for pulls with
+  no OBD data). `tireDia()` reads 245/40R18, P245/40ZR18 95Y, 26x10.5R15 or a diameter in inches; `useGearing()` puts
+  `gear x final x 63360 / (60 pi D)` into RPM per MPH tagged `typed` (so Save to car keeps it), remembers the three inputs in
+  localStorage `dyno-gearing`, and re-runs the analysis. The tire size itself is not a field and is not in the garage contract: only
+  the RPM per MPH it gives is. It is the sidewall size (a loaded tire rolls 1-3% smaller), which the message says. It is outside
+  `#fields` and `.opts`, so Print does not draw it. `functional.py`'s `gearing_helper` checks it.
 - **Field source tags.** A small tag at the right of a field's box says where its value came from: `log` (air temperature, density altitude
   from the log's pressure), `gps` (heading, grade, density altitude from GPS altitude), `weather` (humidity, wind, wind direction, and
   temperature or density altitude when the log lacks them), `coast` (Rolling Resistance) or `typed`. A field with no tag still holds the
