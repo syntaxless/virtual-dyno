@@ -314,8 +314,8 @@ async def field_tag_fit(browser):
     measured with the page's own fonts, at widths from a small phone to the full window."""
     JS = """() => { const c = document.createElement('canvas').getContext('2d'); let worst = 1e9, who = '';
         for (const l of document.querySelectorAll('#fields label')) {
-          l.dataset.src = 'weather'; const i = l.querySelector('input'); i.value = '88888.8'; const ics = getComputedStyle(i), t = getComputedStyle(l, '::after');
-          c.font = ics.font; const vw = c.measureText(i.value).width + parseFloat(ics.paddingLeft);
+          const i = l.querySelector('input,select'), sel = i.tagName == 'SELECT'; l.dataset.src = sel ? 'typed' : 'weather'; if (!sel) i.value = '88888.8'; const ics = getComputedStyle(i), t = getComputedStyle(l, '::after');
+          c.font = ics.font; const vw = c.measureText(sel ? 'Gasoline' : i.value).width + parseFloat(ics.paddingLeft) + (sel ? 20 : 0);
           c.font = t.font; const tw = c.measureText(t.content.replace(/"/g, '')).width;
           const room = i.getBoundingClientRect().width - parseFloat(t.right) - tw - vw;
           if (room < worst) { worst = room; who = l.firstChild.textContent }

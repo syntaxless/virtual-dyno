@@ -716,7 +716,7 @@ async def field_tags(browser):
     tg = await tags()
     check("typing in a field tags it typed, and the others keep theirs", tg["curb"] == "typed" and tg["humid"] == "typed" and tg["wind"] == "weather", str(tg))
     ok = await pg.evaluate("""() => [...document.querySelectorAll('#fields label')].every((l, i) => l.firstChild.nodeType === 3 && l.children.length === 1
-        && l.children[0].tagName === 'INPUT' && l.firstChild.textContent === FIELDS[i][1])""")
+        && ['INPUT', 'SELECT'].includes(l.children[0].tagName) && l.firstChild.textContent === FIELDS[i][1])""")
     check("the tag is not in the label's text or markup (Print reads the label), only in CSS", ok)
     shown = await pg.evaluate("""() => { const l = document.getElementById('humid').closest('label'); return getComputedStyle(l, '::after').content }""")
     check("the tag is drawn by CSS from data-src", shown.strip('"') == "typed", shown)
@@ -1008,7 +1008,7 @@ async def app_bridge(browser):
     fm = await pg.evaluate("() => __msgs.filter(m => m.type == 'fields').pop()")
     by = {x["id"]: x for x in (fm or {}).get("fields", [])}
     check("app_bridge: the fields and their tags go to the app",
-          len(by) == 22 and by["curb"]["src"] == "log" and by["curb"]["value"] == 3450 and by["loss"]["src"] == "typed"
+          len(by) == 23 and by["curb"]["src"] == "log" and by["curb"]["value"] == 3450 and by["loss"]["src"] == "typed"
           and by["load"]["src"] == "car" and by["wind"]["src"] == "" and by["curb"]["label"].startswith("Curb Weight"), str(fm)[:300])
     n = await pg.evaluate("() => __msgs.length")
     await pg.evaluate("""() => { const el = document.getElementById('area'); el.value = 2.4; el.dispatchEvent(new Event('input')) }""")
@@ -1304,6 +1304,20 @@ async def fuel_weight(browser):
     await pg.wait_for_timeout(300)
     f4 = await vals()
     check("fuel_weight: Fuel Level can be typed", f4["fuel"] == ["25", "typed"], str(f4))
+    await pg.select_option("#ftype", "6.52")
+    await pg.wait_for_timeout(300)
+    d = await pg.evaluate("[fuelDens(P()), fuelOff(P()), srcOf('ftype'), $('#cond').textContent]")
+    check("fuel_weight: Fuel Type E85 weighs 6.52 lb a gallon", d[0] == 6.52 and abs(d[1] - 0.75 * float(await pg.evaluate("$('#tank').value")) * 6.52) < 1e-9 and d[2] == "typed", str(d[:3]))
+    await pg.fill("#fgrade", "E50")
+    await pg.wait_for_timeout(300)
+    d2 = await pg.evaluate("[fuelDens(P()), $('#cond').textContent]")
+    check("fuel_weight: an E blend in Fuel This Run wins over the car's type, and the conditions line names it", d2[0] == 6.33 and "fuel E50" in d2[1], str(d2))
+    await pg.fill("#fgrade", "93")
+    await pg.wait_for_timeout(300)
+    d3 = await pg.evaluate("[fuelDens(P()), $('#cond').textContent]")
+    check("fuel_weight: an octane is a label only (no change to the weight)", d3[0] == 6.52 and "fuel 93" in d3[1], str(d3))
+    await pg.fill("#fgrade", "")
+    await pg.select_option("#ftype", "6.1")
     n = iter(range(10 ** 6))
     slosh = with_cols(txt, [("Fuel Level (%)", lambda r: 10 if next(n) % 3 == 0 else 50), ("Fuel Tank (gal)", lambda r: 20), ("Curb Weight (lbs)", lambda r: 3300)])
     await pg.set_input_files("#file", {"name": "slosh.csv", "mimeType": "text/csv", "buffer": slosh.encode()})

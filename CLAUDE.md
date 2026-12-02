@@ -388,6 +388,15 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   already less the missing fuel and no Fuel Tank column: such a log (`D.net`) leaves Fuel Level alone and the message says so, so the
   fuel is not taken off twice. A level or tank from the last log goes back to its default when the next log has none. The page does
   not draw the fuel weight anywhere else. `functional.py`'s `fuel_weight` checks it.
+  **Fuel type and the run's fuel** (the owner's request 2026-12-02): `ftype` Fuel Type is the one `FIELDS` select (a 5th element
+  in its entry lists the choices; Print and `field_tag_fit` handle a select), stored as the fuel's weight in lb per US gallon
+  (`CARMAP` `fuelLbPerGal`): Gasoline 6.1, E30 6.21, E50 6.33, E60 6.38, E85 6.52 (linear in the ethanol share between E10 and
+  ethanol's 6.61), Diesel 7.1. `#fgrade` Fuel This Run (Octane or Blend), a text box in `.opts` with a `datalist` of 87, 91, 93,
+  100, 110, E30, E50, E60, E85, is a label only: `fgTxt()` adds "fuel 93" to the conditions line (so Print and a shared link carry
+  it, and two pulls on different fuel can be told apart). An E blend typed there wins over Fuel Type for the weight (`fuelDens()`),
+  because a flex-fuel car's blend changes from tank to tank; an octane changes nothing in the math. `dynoRun()` takes `fuelGrade`
+  (the logger's per-run label) and clears the box when the app passes none. The weight difference is small (half a 14.5 gal tank of
+  E85 instead of gasoline is about 3 lb).
 - **Field source tags.** A small tag at the right of a field's box says where its value came from: `log` (air temperature, density altitude
   from the log's pressure), `gps` (heading, grade, density altitude from GPS altitude), `weather` (humidity, wind, wind direction, and
   temperature or density altitude when the log lacks them), `coast` (Rolling Resistance), `car` (the garage), `tire` (RPM per MPH worked out from the tire and gearing, `--dim` like typed) or `typed`. A field with no tag still holds the

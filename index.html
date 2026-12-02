@@ -281,6 +281,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
    <label class="sl">Speed Source (Log or GPS)<select id="spd"><option value="ecu">Cobb speed as logged</option><option value="cal">Cobb speed scaled to GPS</option><option value="gps">GPS speed (RaceBox or Dragy)</option></select></label>
    <label class="sl">Power Correction<select id="corr"><option value="none" selected>Uncorrected</option><option value="j1349">SAE J1349</option><option value="j607">SAE J607 (STD)</option><option value="din">DIN 70020</option><option value="iso">ISO 1585</option></select></label>
    <label class="sl">Smoothing<input type="range" id="smooth" min="1" max="10" value="7"></label>
+   <label class="sl">Fuel This Run (Octane or Blend)<input type="text" id="fgrade" maxlength="20" placeholder="e.g. 91, 93, E30" list="fglist" autocomplete="off" spellcheck="false"><datalist id="fglist"><option value="87"><option value="91"><option value="93"><option value="100"><option value="110"><option value="E30"><option value="E50"><option value="E60"><option value="E85"></datalist></label>
    </div>
    </div>
   </fieldset>
@@ -305,8 +306,8 @@ function count(p,ev){if(location.hostname!=='dyno.turboloser.co'||navigator.webd
     if(ev)q.set('e','true');else{q.set('t',document.title);q.set('r',document.referrer);q.set('s',screen.width)}
     new Image().src='https://dyno.goatcounter.com/count?'+q}catch{/* no count */}}
 const $=s=>document.querySelector(s),G=9.80665,LB=.45359237,MPH=.44704,HP=745.69987,LBFT=.737562;
-const FIELDS=[['curb','Curb Weight (lbs)',3300,10],['load','Driver + Cargo (lbs)',200,10],['tank','Fuel Tank (gal)',14.5,.1],['fuel','Fuel Level (%)',100,1],['cd','Drag Coefficient',.32,.01],['area','Frontal Area (m²)',2.2,.05],['crr','Rolling Resistance',.012,.001],['loss','Drivetrain Loss (%)',20,.5],['temp','Air Temp (°F)',70,1],['da','Density Altitude (ft)',0,100],['humid','Humidity (%)',25,5],['ped','Throttle Position >= (%)',90,1],['wind','Wind Speed (MPH)',0,1],['wdir','Wind From (° Compass)',0,10],['head','Car Heading (°)',0,1],['grade','Road Grade (%)',0,.1],['rpmpm','RPM per MPH (GPS Only)',0,.1],['tirew','Tire Width (mm)','',5],['tirea','Tire Aspect (%)','',5],['wheel','Wheel Diameter (in)','',1],['gear','Pull Gear Ratio','',.001],['final','Final Drive Ratio','',.001]];
-$('#fields').innerHTML=FIELDS.map(([id,l,v,st])=>`<label class="f">${l}<input type="number" id="${id}" value="${v}" step="${st}"></label>`).join('');
+const FIELDS=[['curb','Curb Weight (lbs)',3300,10],['load','Driver + Cargo (lbs)',200,10],['tank','Fuel Tank (gal)',14.5,.1],['fuel','Fuel Level (%)',100,1],['ftype','Fuel Type',6.1,0,[[6.1,'Gasoline'],[6.21,'E30'],[6.33,'E50'],[6.38,'E60'],[6.52,'E85'],[7.1,'Diesel']]],['cd','Drag Coefficient',.32,.01],['area','Frontal Area (m²)',2.2,.05],['crr','Rolling Resistance',.012,.001],['loss','Drivetrain Loss (%)',20,.5],['temp','Air Temp (°F)',70,1],['da','Density Altitude (ft)',0,100],['humid','Humidity (%)',25,5],['ped','Throttle Position >= (%)',90,1],['wind','Wind Speed (MPH)',0,1],['wdir','Wind From (° Compass)',0,10],['head','Car Heading (°)',0,1],['grade','Road Grade (%)',0,.1],['rpmpm','RPM per MPH (GPS Only)',0,.1],['tirew','Tire Width (mm)','',5],['tirea','Tire Aspect (%)','',5],['wheel','Wheel Diameter (in)','',1],['gear','Pull Gear Ratio','',.001],['final','Final Drive Ratio','',.001]];
+$('#fields').innerHTML=FIELDS.map(([id,l,v,st,ch])=>`<label class="f">${l}${ch?`<select id="${id}">${ch.map(([x,t])=>`<option value="${x}"${x==v?' selected':''}>${t}</option>`).join('')}</select>`:`<input type="number" id="${id}" value="${v}" step="${st}">`}</label>`).join('');
 /* Power correction factor to a standard day. T: air temp (K), pd: dry-air pressure (Pa), pt: total pressure (Pa).
    J1349 and ISO 1585 reference 25 C and 99 kPa dry air; J607 (STD) 60 F, 29.92 inHg total pressure, no humidity term (a Dynojet's STD); DIN 70020 20 C, 1013 mbar total. */
 function corrFactor(std,T,pd,pt){
@@ -323,9 +324,15 @@ function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src
 const srcOf=id=>{const l=fieldLabel(id);return l?l.dataset.src||'':''};
 const clearSrc=()=>FIELDS.forEach(([id])=>{if(id!='crr'&&id!='cd'&&srcOf(id)!='typed')src(id,null)});   // crr: analyze() decides if an earlier fit still stands
 /* Fuel: Curb Weight is with a full tank (as US specs give it), so the fuel that is not in the tank comes off, 6.1 lb a US gallon of
-   gasoline. Fuel Tank is the car's (saved with it); Fuel Level is the run's, from the log's Fuel Level column (OBD-II PID 0x2F, the
+   gasoline. Fuel Tank and Fuel Type (its weight: gasoline 6.1, E30 6.21, E50 6.33, E60 6.38, E85 6.52, diesel 7.1 lb a gallon; an E blend typed in Fuel This Run wins) are the car's (saved with it); Fuel Level is the run's, from the log's Fuel Level column (OBD-II PID 0x2F, the
    Dyno Logger app writes it) or typed. 100% (the default) takes nothing off. */
-const FUEL_LB=6.1,fuelOff=p=>p.tank>0&&p.fuel>=0&&p.fuel<100?(1-p.fuel/100)*p.tank*FUEL_LB:0;
+const FUEL_LB=6.1,fuelOff=p=>p.tank>0&&p.fuel>=0&&p.fuel<100?(1-p.fuel/100)*p.tank*fuelDens(p):0;
+// The octane or blend of this run (a label only, never in the math), so two pulls on different fuel can be told apart on the chart,
+// in Print and in a shared link (the conditions line carries it).
+// Fuel weight, lb per US gallon: an ethanol blend named in Fuel This Run (E30, E50...) wins over the car's Fuel Type, since a
+// flex-fuel car's blend changes from tank to tank; between gasoline (E10, 6.1) and ethanol (6.61) it is linear in the ethanol share.
+const fuelDens=p=>{const m=/^e(\d{1,3})$/i.exec((($('#fgrade')||{}).value||'').trim());if(m&&+m[1]<=100)return+(6.1+(Math.max(10,+m[1])-10)/90*.51).toFixed(2);return p.ftype>0?p.ftype:FUEL_LB};
+const fgTxt=()=>{const g=($('#fgrade')||{}).value;return g&&g.trim()?' · fuel '+g.trim().slice(0,20):''};
 const P=()=>{const o={smooth:+$('#smooth').value};FIELDS.forEach(([id])=>o[id]=+$('#'+id).value);o.corr=$('#corr').value;o.spd=$('#spd').value;return o};
 let D=null,logName='',gpsName='',pulls=[],sel=0,cur=null,hov=-1,mp={},GPS=null,gi=null,cond='',atm={baro:0,wp:0,alt:null},daAuto=true,crrAuto=true,coast=null,fresh=false,shown={},grow=1,gAF=0,AX={u:'RPM',bin:100,tick:500,span:1000};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -519,7 +526,7 @@ function analyze(reset){
   const hwd=p.wind*MPH*Math.cos((p.wdir-p.head)*Math.PI/180);
   const kc=corrFactor(p.corr,T,pd,pd+pv),cn=$('#corr').selectedOptions[0].textContent;
   const srcTxt=D.gpsOnly?'GPS only':p.spd=='gps'&&gi?'Cobb log + GPS speed':p.spd=='cal'&&gi?`Cobb log scaled ×${gi.ratio.toFixed(3)} to GPS`:'Cobb log';
-  cond=`${srcTxt} · Air ${rho.toFixed(3)} kg/m³ (density altitude ${Math.round(p.da).toLocaleString()} ft, ${Math.round(p.temp)} °F, ${p.humid}% humidity) · ${hwd>=0?'headwind':'tailwind'} ${Math.abs(hwd/MPH).toFixed(1)} MPH · {G} · ${p.corr=='none'?'uncorrected':`${cn} factor ${kc.toFixed(3)} applied`}`;
+  cond=`${srcTxt} · Air ${rho.toFixed(3)} kg/m³ (density altitude ${Math.round(p.da).toLocaleString()} ft, ${Math.round(p.temp)} °F, ${p.humid}% humidity) · ${hwd>=0?'headwind':'tailwind'} ${Math.abs(hwd/MPH).toFixed(1)} MPH · {G} · ${p.corr=='none'?'uncorrected':`${cn} factor ${kc.toFixed(3)} applied`}${fgTxt()}`;
   const m=(p.curb-fuelOff(p)+p.load)*LB,mw=36,Ie=.2,lf=p.loss/100;
   coast=null;
   if(!D.gpsOnly&&ped){
@@ -940,7 +947,7 @@ function sheet(x,S,W){
     nc=Math.max(1,Math.floor((iw+16)/184)),cw=(iw-(nc-1)*16)/nc,fy0=y+37;
   fl.forEach((l,i)=>{const fx=ix+Math.round((i%nc)*(cw+16)),fy=fy0+Math.floor(i/nc)*60,w=Math.round(cw);
     T(l.firstChild.textContent,fx,fy,20,21,mut,{gl:GL,max:w});
-    field(fx,fy+23,w,27);T(l.querySelector('input').value,fx+7,fy+24,22,25,hi,{max:w-14})});
+    field(fx,fy+23,w,27);const c=l.querySelector('input,select');T(c.tagName=='SELECT'?c.selectedOptions[0].textContent:c.value,fx+7,fy+24,22,25,hi,{max:w-14})});
   let oy=fy0+Math.ceil(fl.length/nc)*60-10+14;
   const ol=[...document.querySelectorAll('.opts label')],on=Math.min(ol.length,Math.max(1,Math.floor((iw+22)/252))),ow=(iw-(on-1)*22)/on;
   ol.forEach((l,i)=>{const c=l.querySelector('select,input'),ox=ix+Math.round((i%on)*(ow+22)),w=Math.round(ow),rg=c.type=='range',off=rg?1:0;
@@ -949,6 +956,7 @@ function sheet(x,S,W){
     if(rg){const lo=+c.min,hiV=+c.max,th=ox+(w-12)*(c.value-lo)/(hiV-lo);
       x.fillStyle=dim;for(let d=0;d<w;d+=10)x.fillRect(ox+d,oy+37,Math.min(6,w-d),2);
       x.shadowColor=fg;x.shadowBlur=8*S;x.fillStyle=fg;x.fillRect(Math.round(th),oy+28,12,20)}
+    else if(c.tagName!='SELECT'){field(ox,oy+23,w,27);T(c.value,ox+7,oy+24,22,25,hi,{max:w-14})}
     else{field(ox,oy+23,w,27);T(c.selectedOptions[0].textContent,ox+7,oy+24,22,25,hi,{max:w-34});arrow(ox+w-20,oy+36.5)}
     x.restore()});
   const CH=Math.round(oy+50+15-y);
@@ -1087,6 +1095,7 @@ const read=f=>f&&f.text().then(tx=>{load(tx,f.name);if(D)count('log-loaded',1)})
    dynoRun({csv, csvName, gpx, gpxName}), the same as loading the log and then the GPS file here. toApp() sends the
    shown pull's peaks back through the app's "dyno" message handler; a browser has none, so nothing is sent there. */
 window.dynoRun=o=>{if(!o)return false;if(o.app)dynoApp(true);if(o.car&&srcOf('fuel')=='typed'){$('#fuel').value=100;src('fuel',null)}   // the fuel level is the run's: a new run from the app starts from full
+  if(o.car||o.fuelGrade!=null)$('#fgrade').value=String(o.fuelGrade||'').slice(0,20);   // the run's own label from the app, or none
   if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
   if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
 // The app's car preset fills only fields nothing better filled (no tag, or an earlier car): the log, the GPS, the weather,
@@ -1140,7 +1149,7 @@ dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};dz.ondragleave=()=>
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');read(e.dataTransfer.files[0])};
 $('#demo').onclick=()=>{demo();count('demo',1)};
 $('#pull').onchange=e=>{sel=+e.target.value;fresh=true;GPS?fromGPS():render()};
-document.querySelectorAll('#fields input,#smooth,#corr,#spd').forEach(el=>el.addEventListener('input',()=>{if(el.id=='head')headSet=true;if(el.id=='da')daAuto=false;else if(el.id=='temp'||el.id=='humid')syncDA();if(el.id=='crr')crrAuto=false;src(el.id,'typed');if(/^(tirew|tirea|wheel|gear|final)$/.test(el.id)&&srcOf('rpmpm')=='car')src('rpmpm',null);analyze(false)}));
+document.querySelectorAll('#fields input,#fields select,#smooth,#corr,#spd,#fgrade').forEach(el=>el.addEventListener('input',()=>{if(el.id=='head')headSet=true;if(el.id=='da')daAuto=false;else if(el.id=='temp'||el.id=='humid')syncDA();if(el.id=='crr')crrAuto=false;src(el.id,'typed');if(/^(tirew|tirea|wheel|gear|final)$/.test(el.id)&&srcOf('rpmpm')=='car')src('rpmpm',null);analyze(false)}));
 addEventListener('resize',draw);
 const RB=(()=>{
   const cv=document.getElementById('car');
@@ -1234,9 +1243,9 @@ for(const [b,p] of [['condtg','condbody'],['howtg','howbody']])$('#'+b).onclick=
    fields in metric (CARMAP). Inside the logger app the app syncs the garage itself, so this is hidden there. */
 const ACC={url:'https://wvvqxedrjyqgvjmdzsws.supabase.co',key:'sb_publishable_4vr932RNVitzY40hs4g0nA_xfH_KX2J',K:'dyno-account',C:'dyno-car'};
 const LBKG=.45359237,LGAL=3.785411784,PLACE='My vehicle',NEWCAR='+new';
-const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1],['tank','tankL',1/LGAL,100],['tirew','tireWidthMm',1],['tirea','tireAspectPct',1],['wheel','wheelIn',1],['gear','gearRatio',1],['final','finalDrive',1]];
+const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1],['tank','tankL',1/LGAL,100],['tirew','tireWidthMm',1],['tirea','tireAspectPct',1],['wheel','wheelIn',1],['gear','gearRatio',1],['final','finalDrive',1],['ftype','fuelLbPerGal',1]];
 // The range Dragon Drive accepts for each stored value (dragon-drive contract/fields.json; tools/contract.py checks both lists).
-const CARRANGE={curbKg:[20,50000],loadKg:[0,5000],cd:[.05,2],areaM2:[.2,20],crr:[.001,.1],lossPct:[0,60],pedPct:[30,100],rpmPerMph:[10,250],tankL:[4,230],tireWidthMm:[100,450],tireAspectPct:[20,100],wheelIn:[10,30],gearRatio:[.3,7],finalDrive:[1.5,8]};
+const CARRANGE={curbKg:[20,50000],loadKg:[0,5000],cd:[.05,2],areaM2:[.2,20],crr:[.001,.1],lossPct:[0,60],pedPct:[30,100],rpmPerMph:[10,250],tankL:[4,230],tireWidthMm:[100,450],tireAspectPct:[20,100],wheelIn:[10,30],gearRatio:[.3,7],finalDrive:[1.5,8],fuelLbPerGal:[5,8]};
 let acc=null,gar=null;
 try{acc=JSON.parse(localStorage.getItem(ACC.K)||'null')}catch{acc=null}
 const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno);
