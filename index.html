@@ -1137,6 +1137,19 @@ async function shareLink(name){if(!cur||cur.length<2)return null;
 window.dynoShareLink=shareLink;
 // The shown curve for the app's share card: x (RPM or MPH), crank HP, torque, wheel HP.
 window.dynoCurve=()=>cur&&cur.length>1?{u:AX.u,c:cur.map(q=>[q.r,r1(q.hp),r1(q.tq),r1(q.hw)])}:null;
+/* A drive from Dragon Drive (the owner's request 2026-12-02: Dragon Drive works out power only when asked, with this page,
+   not a copy of it). Its "Open in Virtual Dyno" opens https://dyno.turboloser.co/#d=<data>: JSON {v:1, n:title, car:{the car's
+   Dragon Drive values, CARMAP keys}, pts:[[lat, lon, t ms, speed m/s, altitude m|null], ...]}, deflated and base64url like a shared
+   chart. The # part never reaches a server. It loads as a GPS file would (GPS only: power against MPH, every pull in the select)
+   with the car's values tagged `car`. Dragon Drive keeps a lighter copy of a drive (a point every 8 m or 3 s), so the numbers are
+   rougher than from the full track. */
+async function openDrive(){const m=/^#d=([\w-]+)$/.exec(location.hash);if(!m)return false;const M=$('#msg');
+  try{const o=JSON.parse(await zip(b64u.dec(m[1]),true));if(o.v!==1||!Array.isArray(o.pts)||o.pts.length<10)throw new Error('bad');
+    const x=v=>String(v).replace(/[<&>"]/g,'');
+    const gpx='<?xml version="1.0"?><gpx version="1.0" creator="Dragon Drive"><trk><trkseg>'+o.pts.filter(p=>Array.isArray(p)&&isFinite(p[0])&&isFinite(p[1])&&isFinite(p[2]))
+      .map(p=>`<trkpt lat="${+p[0]}" lon="${+p[1]}">${p[4]!=null&&isFinite(p[4])?`<ele>${+p[4]}</ele>`:''}<time>${new Date(+p[2]).toISOString()}</time>${p[3]!=null&&isFinite(p[3])?`<speed>${+p[3]}</speed>`:''}</trkpt>`).join('')+'</trkseg></trk></gpx>';
+    dynoRun({gpx,gpxName:x(o.n||'Dragon Drive drive').slice(0,80)+'.gpx',car:carVals(o.car)});history.replaceState(null,'',location.pathname);return true}
+  catch(e){M.className='msg err';M.textContent='That Dragon Drive link is damaged or cut off. Open it again from the drive.';return true}}
 async function showShared(){const m=/^#c=([\w-]+)$/.exec(location.hash);if(!m)return;const M=$('#msg');
   try{const o=JSON.parse(await zip(b64u.dec(m[1]),true));if(o.v!==1||!Array.isArray(o.c)||o.c.length<2)throw new Error('bad');
     AX=o.u=='MPH'?{u:'MPH',bin:2,tick:10,span:15}:{u:'RPM',bin:100,tick:500,span:1000};
@@ -1280,11 +1293,13 @@ function acShow(){const on=!!acc;$('#acbtn').textContent=on?'Sign out':'Sign in'
   for(const n of realCars()){const o=document.createElement('option');o.value=o.textContent=n;o.dataset.k=keyOf(gar.garage,n);sl.append(o)}
   const o=document.createElement('option');o.value=NEWCAR;o.textContent='+ New car';sl.append(o);
   sl.value=realCars().find(n=>want&&keyOf(gar.garage,n)==want)||(realCars().includes(want)?want:realCars()[0]||NEWCAR);$('#cnl').hidden=!on||sl.value!=NEWCAR}
+// A Dragon Drive car's stored (metric) values as this page's fields.
+function carVals(d){const c={};for(const[id,k,f,r]of CARMAP){const v=+(d||{})[k];if(isFinite(v)&&d[k]!=null)c[id]=r?Math.round(v*f*r)/r:+(v*f).toPrecision(6)}return c}
 // Fills the picked car's fields (tag `car`); a field the last car filled and this one lacks goes back to the default.
 function pickCar(){const n=$('#gcar').value;$('#cnl').hidden=n!=NEWCAR;if(n==NEWCAR)return;try{localStorage.setItem(ACC.C,keyOf(gar&&gar.garage,n)||n)}catch{/* not kept */}
-  const d=carOf(n),c={};let reset=0;
-  for(const[id,k,f,r]of CARMAP){const v=+d[k];if(isFinite(v)&&d[k]!=null)c[id]=r?Math.round(v*f*r)/r:+(v*f).toPrecision(6);
-    else if(srcOf(id)=='car'){const F=FIELDS.find(x=>x[0]==id);$('#'+id).value=F[2];src(id,null);reset++}}
+  const d=carOf(n),c=carVals(d);let reset=0;
+  for(const[id,k]of CARMAP){if(c[id]!=null)continue;
+    if(srcOf(id)=='car'){const F=FIELDS.find(x=>x[0]==id);$('#'+id).value=F[2];src(id,null);reset++}}
   carFields(c);if(reset&&D&&!Object.keys(c).length)analyze(false);acMsg('Filled from ',[n],' where nothing measured the value.')}
 async function loadCars(){try{gar=await readGarage();acShow();if($('#gcar').value!=NEWCAR)pickCar();else acMsg('Signed in as ',[acc.email||''],'. Your garage is empty: name a car and Save to car.')}catch(e){acErr(e)}}
 // Writes every car field measured or typed here (any tag but `car`) into the car; untagged fields are defaults and
@@ -1314,7 +1329,7 @@ else{
   $('#gcar').onchange=pickCar;$('#carsave').onclick=saveCar;
   acShow();if(acc)loadCars();
 }
-render();showShared();addEventListener("hashchange",showShared);
+render();showShared();openDrive();addEventListener("hashchange",()=>{showShared();openDrive()});
 count(location.pathname);
 // Installable and usable with no signal: sw.js keeps a copy of the page. Service workers need http(s), so a file:// copy skips this.
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));

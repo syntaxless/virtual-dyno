@@ -1342,6 +1342,32 @@ async def fuel_weight(browser):
     await ctx.close()
 
 
+async def dragon_drive_link(browser):
+    """Dragon Drive's Open in Virtual Dyno: #d=<deflated JSON of the drive's points and the car> loads like a GPS file,
+    with the car's Dragon Drive values in the fields tagged `car`; a damaged link says so."""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    gpx = pathlib.Path(GPX).read_text()
+    n = await pg.evaluate("""async g => {
+        const doc = new DOMParser().parseFromString(g, 'application/xml'), pts = [];
+        for (const p of doc.getElementsByTagName('trkpt')) {
+          const t = p.getElementsByTagName('time')[0], s = p.getElementsByTagName('speed')[0], e = p.getElementsByTagName('ele')[0];
+          pts.push([+p.getAttribute('lat'), +p.getAttribute('lon'), Date.parse(t.textContent), s ? +s.textContent : null, e ? +e.textContent : null]) }
+        const o = {v: 1, n: 'Evening drive', car: {curbKg: 1600, rpmPerMph: 67}, pts};
+        location.hash = 'd=' + b64u.enc(await zip(JSON.stringify(o)));
+        return pts.length }""", gpx)
+    await pg.wait_for_timeout(2500)
+    st = await pg.evaluate("() => ({pulls: pulls.length, gps: gpsName, curb: +$('#curb').value, cs: srcOf('curb'), rp: srcOf('rpmpm'), hash: location.hash})")
+    check("dragon_drive_link: the drive loads as a GPS track and finds its pulls", st["pulls"] >= 1 and st["gps"] == "Evening drive.gpx", f"{n} points {st}")
+    check("dragon_drive_link: the car's values fill the fields, tagged car", abs(st["curb"] - 3527.4) < 0.2 and st["cs"] == "car" and st["rp"] == "car", str(st))
+    check("dragon_drive_link: the link is taken out of the address bar", st["hash"] == "", st["hash"])
+    await pg.evaluate("() => { location.hash = 'd=AAAA' }")
+    await pg.wait_for_timeout(500)
+    bad = await pg.evaluate("() => $('#msg').className")
+    check("dragon_drive_link: a damaged link shows an error", "err" in bad, bad)
+    check("dragon_drive_link: no page errors", not errs, str(errs))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
@@ -1359,6 +1385,7 @@ async def main():
         await app_bridge(browser)
         await app_mode(browser)
         await shared_chart(browser)
+        await dragon_drive_link(browser)
         await garage_keys(browser)
         await grade_profile(browser)
         await tire_fallback(browser)

@@ -254,6 +254,13 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   draws such a link: it sets `cur` from it, fills the tiles and the conditions line, says "Shared chart: <name>", and turns Print
   off (the fields under the chart are not the sharer's). A bad link shows an error line. `SITE` holds the domain; change it if
   `CNAME` changes. `window.dynoCurve()` hands the app the shown curve for its share card. `functional.py`'s `shared_chart` checks it.
+- **Drives from Dragon Drive** (the owner's request 2026-12-02: the dyno is the engine Dragon Drive and the logger sit on, so Dragon
+  Drive works out power only when asked, with this page and not a copy). Dragon Drive's "Open in Virtual Dyno" on a drive opens
+  `https://dyno.turboloser.co/#d=<data>`: JSON `{v:1, n:title, car:{Dragon Drive's metric car values, CARMAP keys}, pts:[[lat, lon,
+  t ms, speed m/s, alt m|null], ...]}`, deflated and base64url like a shared chart (the `#` part never reaches a server). `openDrive()`
+  builds a GPX from it and calls `dynoRun()` with the car's values through `carVals()` (also what `pickCar()` uses), tagged `car`,
+  then takes the hash out of the address bar. Dragon Drive keeps only a lighter copy of a drive (a point every 8 m or 3 s), so the
+  numbers are rougher than from a full track. `functional.py`'s `dragon_drive_link` checks it.
 - **Density altitude inputs.** The air density comes from the `da`, `temp` and `humid` fields (DA is filled in
   automatically until the user types in it). Its pressure comes from, in order: the log's "Ambient Pressure" column
   (`atm.baro`, a measurement, so it always wins), then the weather answer's sea-level pressure (`pressure_msl`)
