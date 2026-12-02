@@ -15,8 +15,8 @@ jobs:
   contract:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: syntaxless/dragon-drive
           path: dragon-drive
@@ -29,8 +29,8 @@ jobs:
       matrix:
         suite: [smoke, functional, icons]
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: pip install playwright==1.63.0 pillow
