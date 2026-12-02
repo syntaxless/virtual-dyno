@@ -670,7 +670,13 @@ function render(){pullRpm();
   const pk=f=>cur.reduce((b,q)=>q[f]>b[f]||!isFinite(b[f])?q:b),h=pk('hp'),t=pk('tq'),w=pk('hw'),b=pk('bp'),hasT=isFinite(t.tq),hasB=isFinite(b.bp);
   const at=q=>AX.u=='MPH'?Math.round(q.r)+' MPH':(Math.round(q.r/10)*10).toLocaleString()+' RPM';
   roll('s1',h.hp);roll('s2',hasT?t.tq:NaN);roll('s3',w.hw);roll('s4',hasB?b.bp:NaN,1,'N/A');
-  toApp({type:'peaks',pull:sel+1,pulls:pulls.length,axis:AX.u,hp:h.hp,hpAt:h.r,tq:hasT?t.tq:null,tqAt:hasT?t.r:null,whp:w.hw,boost:hasB?b.bp:null});
+  // Every pull's peaks too (the logger saves a result for each pull of a run): each one built with the same settings, so a
+  // pull that is not shown uses the shown pull's GPS heading and weather; its own grade is used. t0 and t1 are its start and
+  // end in seconds from the start of the log, which ties it to its place on the run's route.
+  const peaks=c=>{const k=f=>c.reduce((x,q)=>q[f]>x[f]||!isFinite(x[f])?q:x),H=k('hp'),T=k('tq'),W=k('hw'),B=k('bp');
+    return{hp:H.hp,hpAt:H.r,tq:isFinite(T.tq)?T.tq:null,tqAt:isFinite(T.tq)?T.r:null,whp:W.hw,boost:isFinite(B.bp)?B.bp:null}};
+  const all=pulls.map((q,i)=>({pull:i+1,lo:q.lo,hi:q.hi,t0:D.t[q.a],t1:D.t[q.b],...peaks(i==sel?cur:build(q,pp))})).filter(x=>isFinite(x.hp));
+  toApp({type:'peaks',pull:sel+1,pulls:pulls.length,axis:AX.u,hp:h.hp,hpAt:h.r,tq:hasT?t.tq:null,tqAt:hasT?t.r:null,whp:w.hw,boost:hasB?b.bp:null,all});
   $('#s1 em').textContent=`at ${at(h)}`;
   $('#s2 em').textContent=hasT?`at ${at(t)}`:'Enter RPM per MPH (under Car & Conditions) to get torque';
   $('#s3 em').textContent=`at ${at(w)}`;

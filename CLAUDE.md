@@ -212,7 +212,9 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
 - **Dyno Logger app bridge** (logger 1.2, the owner's request 2026-12-01: the dyno as a tab in the iPhone app, fed straight from a
   run). The app bundles a copy of this page in a web view. `dynoRun({csv, csvName, gpx, gpxName})` does what loading the log and then
   the GPS file does (`load()`, then `readGPS()` with a `File` built from the text), and `toApp()` posts `{type:'peaks', pull, pulls,
-  axis, hp, hpAt, tq, tqAt, whp, boost}` from `render()` (or `{type:'peaks', pulls:0}` with no pull) to
+  axis, hp, hpAt, tq, tqAt, whp, boost, all}` from `render()` (`all`: every pull's `{pull, lo, hi, t0, t1, hp, hpAt, tq, tqAt, whp,
+  boost}`, `t0`/`t1` in seconds from the log's start, each built with the same settings, so a pull that is not shown uses the shown
+  pull's GPS heading and weather; the logger saves a result per pull, 2026-12-02) (or `{type:'peaks', pulls:0}` with no pull) to
   `window.webkit.messageHandlers.dyno`, which only the app has, so a browser sends nothing. The bundled copy opens from the app,
   not from `dyno.turboloser.co`, so GoatCounter never counts it. `dynoRun()` also takes `car` (the app's garage preset: any of the
   `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm tank tirew tirea wheel gear final`, plus `fuel`, the level typed on the app's Record screen for that run, which is tagged `typed` and reset to 100 by the next `dynoRun` with a `car`): after the log loads, `carFields()` fills only fields with no tag or an

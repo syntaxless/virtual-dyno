@@ -992,6 +992,11 @@ async def app_bridge(browser):
     last = pk[-1] if pk else {}
     check("app_bridge: peaks go back to the app", last.get("type") == "peaks" and (last.get("hp") or 0) > 50
           and last.get("pull") == 1 and last.get("axis") == "RPM", str(last))
+    al = last.get("all") or []
+    mine = next((x for x in al if x.get("pull") == last.get("pull")), {})
+    check("app_bridge: every pull's peaks go too, the shown one's equal to the tiles",
+          len(al) == st["pulls"] and abs((mine.get("hp") or 0) - (last.get("hp") or 0)) < 1e-6
+          and all(x["t1"] > x["t0"] >= 0 and x["hp"] > 0 for x in al), str(al))
     await pg.evaluate("() => dynoRun({csv: 'Time (sec),Engine Speed (RPM),Vehicle Speed (mph)\\n0,1000,10\\n0.1,1000,10'})")
     await pg.wait_for_timeout(300)
     last = await pg.evaluate("() => __msgs.filter(m => m.type == 'peaks').pop()")
