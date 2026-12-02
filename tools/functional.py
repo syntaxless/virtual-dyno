@@ -716,7 +716,7 @@ async def field_tags(browser):
     tg = await tags()
     check("typing in a field tags it typed, and the others keep theirs", tg["curb"] == "typed" and tg["humid"] == "typed" and tg["wind"] == "weather", str(tg))
     ok = await pg.evaluate("""() => [...document.querySelectorAll('#fields label')].every((l, i) => l.firstChild.nodeType === 3 && l.children.length === 1
-        && l.children[0].tagName === 'INPUT' && l.firstChild.textContent === FIELDS[i][1])""")
+        && ['INPUT', 'SELECT'].includes(l.children[0].tagName) && l.firstChild.textContent === FIELDS[i][1])""")
     check("the tag is not in the label's text or markup (Print reads the label), only in CSS", ok)
     shown = await pg.evaluate("""() => { const l = document.getElementById('humid').closest('label'); return getComputedStyle(l, '::after').content }""")
     check("the tag is drawn by CSS from data-src", shown.strip('"') == "typed", shown)
@@ -1008,7 +1008,7 @@ async def app_bridge(browser):
     fm = await pg.evaluate("() => __msgs.filter(m => m.type == 'fields').pop()")
     by = {x["id"]: x for x in (fm or {}).get("fields", [])}
     check("app_bridge: the fields and their tags go to the app",
-          len(by) == 15 and by["curb"]["src"] == "log" and by["curb"]["value"] == 3450 and by["loss"]["src"] == "typed"
+          len(by) == 23 and by["curb"]["src"] == "log" and by["curb"]["value"] == 3450 and by["loss"]["src"] == "typed"
           and by["load"]["src"] == "car" and by["wind"]["src"] == "" and by["curb"]["label"].startswith("Curb Weight"), str(fm)[:300])
     n = await pg.evaluate("() => __msgs.length")
     await pg.evaluate("""() => { const el = document.getElementById('area'); el.value = 2.4; el.dispatchEvent(new Event('input')) }""")
@@ -1228,33 +1228,112 @@ async def grade_profile(browser):
     check("grade_profile: no page errors", not errs, "; ".join(errs[:3]))
 
 
-async def gearing_helper(browser):
-    """Work Out RPM per MPH from Tire Size and Gearing: tire sizes parse to a diameter, the result goes into RPM per MPH tagged typed,
-    a GPS-only run then gets RPM and torque, bad input is refused, and the helper is outside what Print draws."""
+async def tire_fallback(browser):
+    """Tire size and gearing are ordinary Car & Conditions fields and only fill RPM per MPH when nothing better did: a GPS-only run gets
+    RPM and torque from them (tag tire), a log with RPM measures RPM per MPH from the pull instead (tag log) whatever the tire says,
+    and a typed RPM per MPH wins over both."""
     ctx, pg, errs = await open_page(browser, expand=True)
-    d = await pg.evaluate("['245/40R18', 'P245/40ZR18 95Y', '225 / 45 R 17', '26x10.5R15', '26.0 in', '27', 'junk'].map(tireDia)")
-    want = [18 + 2 * 245 * .4 / 25.4, 18 + 2 * 245 * .4 / 25.4, 17 + 2 * 225 * .45 / 25.4, 26, 26, 27]
-    check("gearing_helper: tire sizes parse to their diameter", all(abs(a - b) < 1e-6 for a, b in zip(d, want)) and (d[-1] is None or math.isnan(d[-1])), str(d))
+    await pg.route("**/*open-meteo.com/**", lambda rt: rt.abort())
     await pg.set_input_files("#gps", str(GPX))
     await pg.wait_for_timeout(1200)
-    before = await pg.evaluate("$('#s2 .n').textContent")
-    await pg.evaluate("$('#gearing').open = true")
-    await pg.fill("#gtire", "245/40R18")
-    await pg.fill("#gratio", "1.0")
-    await pg.fill("#gfinal", "3.683")
-    await pg.click("#guse")
+    before = await pg.evaluate("[$('#s2 .n').textContent, AX.u]")
+    for k, x in (("tirew", "245"), ("tirea", "40"), ("wheel", "18"), ("gear", "1.0"), ("final", "3.683")):
+        await pg.fill("#" + k, x)
     await pg.wait_for_timeout(2600)
-    r = await pg.evaluate("({v: +$('#rpmpm').value, src: srcOf('rpmpm'), tq: $('#s2 .n').textContent, axis: AX.u, msg: $('#gearmsg').textContent})")
-    exp = 1.0 * 3.683 * 63360 / (60 * math.pi * want[0])
-    check("gearing_helper: the result goes into RPM per MPH, tagged typed", abs(r["v"] - round(exp, 1)) < 1e-9 and r["src"] == "typed", str(r))
-    check("gearing_helper: a GPS-only run then has RPM and torque", r["axis"] == "RPM" and r["tq"] not in ("–", "N/A", before) and "RPM per MPH" in r["msg"], f"{before} {r}")
-    await pg.fill("#gratio", "")
-    await pg.click("#guse")
-    r2 = await pg.evaluate("({v: +$('#rpmpm').value, cls: $('#gearmsg').className})")
-    check("gearing_helper: missing gearing is refused and the field is left alone", r2["v"] == r["v"] and "err" in r2["cls"], str(r2))
-    inside = await pg.evaluate("!!document.querySelector('#fields #gearing, .opts #gearing')")
-    check("gearing_helper: the helper is outside #fields and .opts, so Print does not draw it", not inside)
-    check("gearing_helper: no page errors", not errs, "; ".join(errs))
+    r = await pg.evaluate("({v: +$('#rpmpm').value, src: srcOf('rpmpm'), tq: $('#s2 .n').textContent, axis: AX.u})")
+    exp = 1.0 * 3.683 * 63360 / (60 * math.pi * (18 + 2 * 245 * .4 / 25.4))
+    check("tire_fallback: GPS only, the tire and gearing fill RPM per MPH, tagged tire", abs(r["v"] - round(exp, 1)) < 1e-9 and r["src"] == "tire", str(r))
+    check("tire_fallback: and the run then has RPM and torque", before[1] == "MPH" and r["axis"] == "RPM" and r["tq"] not in ("–", "N/A"), f"{before} {r}")
+    await pg.fill("#final", "")
+    await pg.wait_for_timeout(300)
+    r2 = await pg.evaluate("[+$('#rpmpm').value, srcOf('rpmpm'), AX.u]")
+    check("tire_fallback: incomplete gearing takes the worked-out value away again", r2 == [0, "", "MPH"], str(r2))
+    await pg.fill("#final", "3.683")
+    await pg.fill("#rpmpm", "70")
+    await pg.fill("#gear", "1.2")
+    await pg.wait_for_timeout(300)
+    r3 = await pg.evaluate("[+$('#rpmpm').value, srcOf('rpmpm')]")
+    check("tire_fallback: a typed RPM per MPH is kept when the gearing changes", r3 == [70, "typed"], str(r3))
+    tags = await pg.evaluate("['tirew','tirea','wheel','gear','final'].map(srcOf)")
+    check("tire_fallback: the tire and gearing fields are tagged typed", tags == ["typed"] * 5, str(tags))
+    await ctx.close()
+    # a log with RPM: measured from the pull, the tire never used
+    txt, t, v = synth_coast(crr=0.0105)
+    ctx, pg, e2 = await open_page(browser, expand=True)
+    await pg.route("**/*open-meteo.com/**", lambda rt: rt.abort())
+    for k, x in (("tirew", "245"), ("tirea", "40"), ("wheel", "18"), ("gear", "1.0"), ("final", "3.683")):
+        await pg.fill("#" + k, x)
+    await pg.set_input_files("#file", {"name": "rpm.csv", "mimeType": "text/csv", "buffer": txt.encode()})
+    await pg.wait_for_timeout(600)
+    r4 = await pg.evaluate("[+$('#rpmpm').value, srcOf('rpmpm'), AX.u]")
+    check("tire_fallback: a log with RPM measures RPM per MPH from the pull (58.6 generated), not from the tire",
+          abs(r4[0] - 58.6) < 0.6 and r4[1] == "log" and r4[2] == "RPM", str(r4))
+    errs += e2
+    check("tire_fallback: no page errors", not errs, "; ".join(errs))
+    await ctx.close()
+
+
+async def fuel_weight(browser):
+    """Curb Weight is with a full tank; the fuel that is missing (Fuel Tank x (1 - Fuel Level)) comes off at 6.1 lb a gallon. The log's
+    Fuel Level and Fuel Tank columns fill the fields (tag log) and give the same numbers as typing them; an older Dyno Logger log
+    (Curb Weight already less the fuel, no Fuel Tank column) does not take it off twice; a level from the last log does not carry over."""
+    txt, t, v = synth_coast(crr=0.0105)
+    ctx, pg, errs = await open_page(browser, expand=True)
+    await pg.route("**/*open-meteo.com/**", lambda rt: rt.abort())
+    vals = lambda: pg.evaluate("Object.fromEntries(['curb','tank','fuel'].map(id => [id, [document.getElementById(id).value, srcOf(id)]]))")
+    new = with_cols(txt, [("Fuel Level (%)", lambda r: 50), ("Fuel Tank (gal)", lambda r: 20), ("Curb Weight (lbs)", lambda r: 3300)])
+    await pg.set_input_files("#file", {"name": "new.csv", "mimeType": "text/csv", "buffer": new.encode()})
+    await pg.wait_for_timeout(2700)
+    f, got = await vals(), await nums(pg)
+    check("fuel_weight: the log fills Fuel Level and Fuel Tank with a log tag", f["fuel"] == ["50", "log"] and f["tank"] == ["20", "log"] and f["curb"] == ["3300", "log"], str(f))
+    m = await pg.evaluate("fuelOff(P())")
+    check("fuel_weight: half of a 20 gal tank missing is 61 lb off", abs(m - 61) < 1e-9, str(m))
+    plain = with_cols(txt, [("Curb Weight (lbs)", lambda r: 3239)])
+    await pg.set_input_files("#file", {"name": "plain.csv", "mimeType": "text/csv", "buffer": plain.encode()})
+    await pg.wait_for_timeout(2700)
+    same, f2 = await nums(pg), await vals()
+    check("fuel_weight: the same as a curb weight with the fuel already off", same == got, f"{got} {same}")
+    check("fuel_weight: a level and tank from the last log do not carry over", f2["fuel"] == ["100", ""] and f2["tank"] == ["14.5", ""], str(f2))
+    old = with_cols(txt, [("Fuel Level (%)", lambda r: 50), ("Curb Weight (lbs)", lambda r: 3239)])
+    await pg.set_input_files("#file", {"name": "old.csv", "mimeType": "text/csv", "buffer": old.encode()})
+    await pg.wait_for_timeout(2700)
+    f3, o, msg = await vals(), await nums(pg), await pg.inner_text("#msg")
+    check("fuel_weight: an older logger log (net curb weight, no tank column) is not taken off twice",
+          f3["fuel"] == ["100", ""] and o == got and "missing fuel" in msg, f"{f3} {o} {got}")
+    await pg.fill("#fuel", "25")
+    await pg.wait_for_timeout(300)
+    f4 = await vals()
+    check("fuel_weight: Fuel Level can be typed", f4["fuel"] == ["25", "typed"], str(f4))
+    await pg.select_option("#ftype", "6.52")
+    await pg.wait_for_timeout(300)
+    d = await pg.evaluate("[fuelDens(P()), fuelOff(P()), srcOf('ftype'), $('#cond').textContent]")
+    check("fuel_weight: Fuel Type E85 weighs 6.52 lb a gallon", d[0] == 6.52 and abs(d[1] - 0.75 * float(await pg.evaluate("$('#tank').value")) * 6.52) < 1e-9 and d[2] == "typed", str(d[:3]))
+    await pg.fill("#fgrade", "E50")
+    await pg.wait_for_timeout(300)
+    d2 = await pg.evaluate("[fuelDens(P()), $('#cond').textContent]")
+    check("fuel_weight: an E blend in Fuel This Run wins over the car's type, and the conditions line names it", d2[0] == 6.33 and "fuel E50" in d2[1], str(d2))
+    await pg.fill("#fgrade", "93")
+    await pg.wait_for_timeout(300)
+    d3 = await pg.evaluate("[fuelDens(P()), $('#cond').textContent]")
+    check("fuel_weight: an octane is a label only (no change to the weight)", d3[0] == 6.52 and "fuel 93" in d3[1], str(d3))
+    await pg.fill("#fgrade", "")
+    await pg.select_option("#ftype", "6.1")
+    n = iter(range(10 ** 6))
+    slosh = with_cols(txt, [("Fuel Level (%)", lambda r: 10 if next(n) % 3 == 0 else 50), ("Fuel Tank (gal)", lambda r: 20), ("Curb Weight (lbs)", lambda r: 3300)])
+    await pg.set_input_files("#file", {"name": "slosh.csv", "mimeType": "text/csv", "buffer": slosh.encode()})
+    await pg.wait_for_timeout(600)
+    f7 = await vals()
+    check("fuel_weight: the log's OBD-II level replaces a typed one, as the median (slosh ignored)", f7["fuel"] == ["50", "log"], str(f7))
+    # the logger app passes the level typed on its Record screen as car.fuel; the log's own column wins over it
+    await pg.evaluate("([c]) => dynoRun({csv: c, csvName: 'app.csv', car: {fuel: 30, tank: 18}})", [plain])
+    await pg.wait_for_timeout(600)
+    f5 = await vals()
+    check("fuel_weight: the app's typed level fills Fuel Level (typed) and its tank (car)", f5["fuel"] == ["30", "typed"] and f5["tank"] == ["18", "car"], str(f5))
+    await pg.evaluate("([c]) => dynoRun({csv: c, csvName: 'app2.csv', car: {fuel: 30}})", [new])
+    await pg.wait_for_timeout(600)
+    f6 = await vals()
+    check("fuel_weight: the car's OBD-II level in the log wins over the typed one", f6["fuel"] == ["50", "log"], str(f6))
+    check("fuel_weight: no page errors", not errs, "; ".join(errs))
     await ctx.close()
 
 
@@ -1277,7 +1356,8 @@ async def main():
         await shared_chart(browser)
         await garage_keys(browser)
         await grade_profile(browser)
-        await gearing_helper(browser)
+        await tire_fallback(browser)
+        await fuel_weight(browser)
         await weather_pressure_temp(browser)
         if LOG:
             await with_log(browser)
