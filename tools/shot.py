@@ -17,7 +17,7 @@ import asyncio
 
 from playwright.async_api import async_playwright
 
-from common import COUNTUP_MS, GPX, OUT, open_page
+from common import LAUNCH_ARGS, COUNTUP_MS, GPX, OUT, open_page
 
 
 async def main():
@@ -37,7 +37,7 @@ async def main():
     a = ap.parse_args()
 
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         for w in [int(x) for x in a.widths.split(",")]:
             ctx, pg, errs = await open_page(browser, width=w, height=a.height, expand=a.expand, block_font=a.nofont)
             if a.theme:

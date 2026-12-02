@@ -19,7 +19,7 @@ import sys
 
 from playwright.async_api import async_playwright
 
-from common import COUNTUP_MS, GPX, LOG, URL, open_page
+from common import LAUNCH_ARGS, COUNTUP_MS, GPX, LOG, URL, open_page
 
 OWNER_LOG = "GolfR_NewEngine_4thGearPull_10_01_2026.csv"
 results = []
@@ -1370,7 +1370,7 @@ async def dragon_drive_link(browser):
 
 async def main():
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         await correction_formulas(browser)
         await gps_only(browser)
         await tile_captions(browser)

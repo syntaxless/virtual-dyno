@@ -15,7 +15,7 @@ import sys
 from PIL import Image
 from playwright.async_api import async_playwright
 
-from common import OUT, REPO, open_page
+from common import LAUNCH_ARGS, OUT, REPO, open_page
 
 W, H, MARGIN = 1200, 630, 64
 FONT = REPO / "fonts" / "vt323-latin-400-normal.woff2"
@@ -59,7 +59,7 @@ pre{{margin:0;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
 async def main():
     check_only = "--check" in sys.argv
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         lines, theme, tok = await read_page(browser)
         cols, rows = max(len(x) for x in lines), len(lines)
         # a VT323 cell is 0.4em wide and, at line-height .8, 0.8em tall

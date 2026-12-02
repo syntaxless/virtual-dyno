@@ -21,7 +21,7 @@ import time
 
 from playwright.async_api import async_playwright
 
-from common import GPX, REPO, init_script, open_page
+from common import LAUNCH_ARGS, GPX, REPO, init_script, open_page
 
 WIDTHS = (320, 375, 480, 600, 768, 1024, 1100, 1200)
 BANNER = {320: "stack", 375: "stack", 480: "stack", 600: "row", 768: "row", 1024: "row", 1100: "row", 1200: "row"}   # phones: stacked; wider: one row
@@ -699,7 +699,7 @@ async def web_app(browser):
 
 async def main():
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         steps = (layout, collapsible, correction_select, no_pulls_message, themes, boot, font, load_message, weather_row, tile_colors, tile_layout, field_tag_fit, unit_case, link_preview, web_app, realtime, print_button)
         for step in steps:
             if len(sys.argv) < 2 or step.__name__ in sys.argv[1:]:    # `python tools/smoke.py print_button` runs just that step

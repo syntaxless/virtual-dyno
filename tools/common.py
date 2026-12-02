@@ -16,6 +16,11 @@ OUT.mkdir(exist_ok=True)
 GPX = str(TOOLS / "data" / "synthetic.gpx")   # synthetic GPS track, safe to commit
 LOG = os.environ.get("DYNO_LOG")              # optional: path to a real Cobb Accessport .csv (never commit one)
 
+# Chromium's headless shell can default to full font hinting on Linux (as on the GitHub runners), which rounds each
+# character's advance to a whole pixel (VT323 0.44em instead of 0.40em at 11px) and makes the banner overflow. Phones,
+# Macs and Windows place text at fractional positions, so every check launches Chromium with hinting off.
+LAUNCH_ARGS = ["--font-render-hinting=none"]
+
 COUNTUP_MS = 2600   # the big numbers count up for ~1.5 s; wait this long before reading them
 
 
