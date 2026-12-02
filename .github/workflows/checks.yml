@@ -35,6 +35,19 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.63.0 pillow
       - run: python -m playwright install --with-deps chromium
+      - name: Unhinted fonts, as on phones and Macs
+        # With the runner's default font hinting, Chromium rounds each character's advance to a whole pixel (VT323 measured
+        # 0.44em instead of 0.40em at 11px), so the banner, sized for 0.40em, overflows by a few pixels. Phones, Macs and
+        # Windows place text at fractional positions, so the checks turn hinting off to measure what visitors see.
+        run: |
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig><match target="font">
+            <edit name="hinting" mode="assign"><bool>false</bool></edit>
+            <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
+          </match></fontconfig>
+          XML
       - name: Keep Open-Meteo out of reach
         # The checks expect no live weather (they mock Open-Meteo where they need it, as in the sandbox they were
         # written in). A live answer changes the air density, so the reference numbers and the field tags would move.
