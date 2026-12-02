@@ -41,13 +41,25 @@ jobs:
         # Windows place text at fractional positions, so the checks turn hinting off to measure what visitors see.
         run: |
           mkdir -p ~/.config/fontconfig
+          # the same settings as the sandbox the checks were written in (no hinting, grayscale antialiasing)
           cat > ~/.config/fontconfig/fonts.conf <<'XML'
           <?xml version="1.0"?><!DOCTYPE fontconfig SYSTEM "fonts.dtd">
-          <fontconfig><match target="font">
+          <fontconfig>
+          <match target="pattern">
+            <edit name="antialias" mode="assign"><bool>true</bool></edit>
             <edit name="hinting" mode="assign"><bool>false</bool></edit>
             <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
-          </match></fontconfig>
+            <edit name="rgba" mode="assign"><const>none</const></edit>
+          </match>
+          <match target="font">
+            <edit name="antialias" mode="assign"><bool>true</bool></edit>
+            <edit name="hinting" mode="assign"><bool>false</bool></edit>
+            <edit name="hintstyle" mode="assign"><const>hintnone</const></edit>
+            <edit name="rgba" mode="assign"><const>none</const></edit>
+          </match>
+          </fontconfig>
           XML
+          fc-match -v sans-serif | grep -E 'hint|rgba'
       - name: Keep Open-Meteo out of reach
         # The checks expect no live weather (they mock Open-Meteo where they need it, as in the sandbox they were
         # written in). A live answer changes the air density, so the reference numbers and the field tags would move.
