@@ -1084,6 +1084,57 @@ async def shared_chart(browser):
     await ctx.close()
 
 
+async def garage_keys(browser):
+    """Your Garage finds a car by its fixed key (dragon-drive contract: garage[name].key), so a car renamed in Dragon
+    Drive after the page read the garage is saved into, not added again, and the remembered car survives the rename.
+    The account is faked: acApi answers from an in-page garage."""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    await pg.evaluate("""() => {
+      window.__srv = {at: 1, vehicles: ['Golf R', 'Old'], garage: {'Golf R': {key: 'k1', priv: false, about: 'mine', dyno: {cdx: 1}},
+                                                                  'Old': {priv: true, dyno: {crr: .012}}}};
+      window.__puts = [];
+      acc = {access: 't', refresh: 'r', exp: Date.now() + 3600e3, uid: 'u1', email: 'a@b.c'};
+      window.acApi = async (path, opt) => {
+        if (path.startsWith('/rest/v1/snapshots')) return [JSON.parse(JSON.stringify({at: __srv.at, vehicles: __srv.vehicles, garage: __srv.garage}))];
+        const b = JSON.parse(opt.body); __puts.push(b);
+        if (b.base_at != __srv.at) return 'stale';
+        __srv = {at: b.at, vehicles: b.vehicles, garage: b.garage}; return 'ok';
+      };
+    }""")
+    await pg.evaluate("loadCars()")
+    await pg.wait_for_timeout(300)
+    st = await pg.evaluate("() => ({sel: $('#gcar').value, kept: localStorage.getItem('dyno-car')})")
+    check("garage_keys: the picked car is remembered by its key", st == {"sel": "Golf R", "kept": "k1"}, str(st))
+    # Dragon Drive renames the car, then a field is typed here and saved.
+    await pg.evaluate("""() => { const e = __srv.garage['Golf R']; delete __srv.garage['Golf R'];
+      __srv.garage['Golf R Mk7'] = e; __srv.vehicles = ['Golf R Mk7', 'Old']; __srv.at = 2; }""")
+    await pg.fill("#curb", "3400")
+    await pg.dispatch_event("#curb", "input")
+    await pg.evaluate("saveCar()")
+    await pg.wait_for_timeout(300)
+    st = await pg.evaluate("() => ({srv: __srv, sel: $('#gcar').value, kept: localStorage.getItem('dyno-car'), msg: $('#acmsg').textContent})")
+    g = st["srv"]["garage"]
+    car = g.get("Golf R Mk7", {})
+    check("garage_keys: saving after a rename elsewhere writes into the renamed car, not a new one",
+          st["srv"]["vehicles"] == ["Golf R Mk7", "Old"] and "Golf R" not in g and abs(car.get("dyno", {}).get("curbKg", 0) - 3400 * .45359237) < .01,
+          str(st["srv"]))
+    check("garage_keys: what the dyno doesn't use is kept", car.get("about") == "mine" and car.get("priv") is False
+          and car.get("key") == "k1" and car.get("dyno", {}).get("cdx") == 1, str(car))
+    check("garage_keys: the page follows the new name", st["sel"] == "Golf R Mk7" and st["kept"] == "k1" and "Golf R Mk7" in st["msg"], str(st))
+    # A car from before keys gets one when it is saved to.
+    await pg.select_option("#gcar", "Old")
+    await pg.evaluate("pickCar()")
+    await pg.fill("#curb", "3000")
+    await pg.dispatch_event("#curb", "input")
+    await pg.evaluate("saveCar()")
+    await pg.wait_for_timeout(300)
+    st = await pg.evaluate("() => ({old: __srv.garage.Old, kept: localStorage.getItem('dyno-car')})")
+    check("garage_keys: a car with no key gets one when saved", isinstance(st["old"].get("key"), str) and len(st["old"]["key"]) >= 6
+          and st["kept"] == st["old"]["key"] and st["old"]["priv"] is True, str(st))
+    check("garage_keys: no page errors", not errs, "; ".join(errs))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
@@ -1101,6 +1152,7 @@ async def main():
         await app_bridge(browser)
         await app_mode(browser)
         await shared_chart(browser)
+        await garage_keys(browser)
         await weather_pressure_temp(browser)
         if LOG:
             await with_log(browser)

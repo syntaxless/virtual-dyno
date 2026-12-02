@@ -1149,17 +1149,21 @@ async function acApi(path,opt={}){const t=await acToken();if(!t){acShow();throw 
 async function readGarage(){const rows=await acApi('/rest/v1/snapshots?select=at:data->settingsAt,vehicles:data->settings->vehicles,garage:data->settings->garage&user_id=eq.'+acc.uid);
   const g=rows&&rows[0]||{};return{at:+g.at||0,vehicles:Array.isArray(g.vehicles)?g.vehicles.filter(x=>typeof x=='string'):[],garage:g.garage&&typeof g.garage=='object'?g.garage:{}}}
 const carOf=n=>(gar&&gar.garage[n]&&gar.garage[n].dyno)||{};
+// A car's fixed key (garage[name].key): it stays when the car is renamed in Dragon Drive, so cars are found by key first
+// and by name only when a car has none (the ecosystem contract's rule). localStorage dyno-car keeps the key, or the name.
+const keyOf=(G,n)=>(G&&G[n]&&typeof G[n].key=='string'&&G[n].key)||'';
+const findCar=(vs,G,k,n)=>(k&&vs.find(x=>keyOf(G,x)==k))||vs.find(x=>x.toLowerCase()==String(n).toLowerCase())||'';
 const realCars=()=>gar?gar.vehicles.filter(n=>n!=PLACE||Object.keys(carOf(n)).length):[];
 function acMsg(...parts){say($('#acmsg'),...parts)}
 function acErr(e){const M=$('#acmsg'),b=document.createElement('span');b.className='bad';b.textContent=e.message||String(e);M.textContent='';M.append(b)}
 // Shows the signed-in or signed-out state; the garage select lists the account's cars and a New car entry.
 function acShow(){const on=!!acc;$('#acbtn').textContent=on?'Sign out':'Sign in';$('#carl').hidden=$('#carsave').hidden=!on;if(on)$('#acform').hidden=true;
   const sl=$('#gcar');sl.textContent='';let want='';try{want=localStorage.getItem(ACC.C)||''}catch{/* none */}
-  for(const n of realCars()){const o=document.createElement('option');o.value=o.textContent=n;sl.append(o)}
+  for(const n of realCars()){const o=document.createElement('option');o.value=o.textContent=n;o.dataset.k=keyOf(gar.garage,n);sl.append(o)}
   const o=document.createElement('option');o.value=NEWCAR;o.textContent='+ New car';sl.append(o);
-  sl.value=realCars().includes(want)?want:realCars()[0]||NEWCAR;$('#cnl').hidden=!on||sl.value!=NEWCAR}
+  sl.value=realCars().find(n=>want&&keyOf(gar.garage,n)==want)||(realCars().includes(want)?want:realCars()[0]||NEWCAR);$('#cnl').hidden=!on||sl.value!=NEWCAR}
 // Fills the picked car's fields (tag `car`); a field the last car filled and this one lacks goes back to the default.
-function pickCar(){const n=$('#gcar').value;$('#cnl').hidden=n!=NEWCAR;if(n==NEWCAR)return;try{localStorage.setItem(ACC.C,n)}catch{/* not kept */}
+function pickCar(){const n=$('#gcar').value;$('#cnl').hidden=n!=NEWCAR;if(n==NEWCAR)return;try{localStorage.setItem(ACC.C,keyOf(gar&&gar.garage,n)||n)}catch{/* not kept */}
   const d=carOf(n),c={};let reset=0;
   for(const[id,k,f,r]of CARMAP){const v=+d[k];if(isFinite(v)&&d[k]!=null)c[id]=r?Math.round(v*f*r)/r:+(v*f).toPrecision(6);
     else if(srcOf(id)=='car'){const F=FIELDS.find(x=>x[0]==id);$('#'+id).value=F[2];src(id,null);reset++}}
@@ -1167,15 +1171,18 @@ function pickCar(){const n=$('#gcar').value;$('#cnl').hidden=n!=NEWCAR;if(n==NEW
 async function loadCars(){try{gar=await readGarage();acShow();if($('#gcar').value!=NEWCAR)pickCar();else acMsg('Signed in as ',[acc.email||''],'. Your garage is empty: name a car and Save to car.')}catch(e){acErr(e)}}
 // Writes every car field measured or typed here (any tag but `car`) into the car; untagged fields are defaults and
 // fields filled from the garage are left as the car has them. Reads again and retries if the garage changed elsewhere in between.
-async function saveCar(){let n=$('#gcar').value;if(n==NEWCAR)n=$('#carname').value.trim().slice(0,60);if(!n){acErr(new Error('Name the car first.'));return}
+async function saveCar(){const sel=$('#gcar').selectedOptions[0];let n=$('#gcar').value,k='';if(n==NEWCAR)n=$('#carname').value.trim().slice(0,60);else k=sel&&sel.dataset.k||'';
+  if(!n){acErr(new Error('Name the car first.'));return}
   const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value,R=CARRANGE[k];if(srcOf(id)&&srcOf(id)!='car'&&isFinite(v)&&v/f>=R[0]&&v/f<=R[1])vals[k]=v/f}
   if(!Object.keys(vals).length){acErr(new Error('No field has a value of its own yet: load a log or type one first.'));return}
   $('#carsave').disabled=true;
-  try{for(let i=0;i<3;i++){const g=await readGarage(),G={...g.garage},vs=[...g.vehicles];let name=vs.find(x=>x.toLowerCase()==n.toLowerCase())||n;
+  try{for(let i=0;i<3;i++){const g=await readGarage(),G={...g.garage},vs=[...g.vehicles];
+      // The same car even if Dragon Drive renamed it since the page read the garage.
+      const name=findCar(vs,G,k,n)||n;
       if(!vs.includes(name)){vs.push(name);G[name]={priv:true,key:Math.random().toString(36).slice(2,14)}}
-      const e={...(G[name]||{})};e.dyno={...(e.dyno||{}),...vals};G[name]=e;
+      const e={...(G[name]||{})};if(!keyOf(G,name))e.key=Math.random().toString(36).slice(2,14);e.dyno={...(e.dyno||{}),...vals};G[name]=e;
       const r=await acApi('/rest/v1/rpc/garage_put',{method:'POST',body:JSON.stringify({base_at:g.at,at:Date.now(),vehicles:vs,garage:G})});
-      if(r!='stale'){try{localStorage.setItem(ACC.C,name)}catch{/* not kept */}gar=await readGarage();acShow();$('#carname').value='';
+      if(r!='stale'){try{localStorage.setItem(ACC.C,e.key||name)}catch{/* not kept */}gar=await readGarage();acShow();$('#carname').value='';
         const nv=Object.keys(vals).length;acMsg('Saved ',[String(nv)],nv==1?' field to ':' fields to ',[name],'. The Dyno Logger app and Dragon Drive get them on their next sync.');return}}
     throw new Error('Your garage changed elsewhere while saving. Try again.')}catch(e){acErr(e)}finally{$('#carsave').disabled=false}}
 if(inApp())$('#acct').hidden=true;
