@@ -539,10 +539,11 @@ def synth_coast(crr=0.0105, grade=0.0, wind=0.0, cda_scale=1.0, v_lift=100, v_st
     return "\n".join([",".join(hdr)] + rows), times, speeds
 
 
-def synth_track(times, speeds, grade=0.0, lead=6.0, hz=10, relalt_grade=None):
+def synth_track(times, speeds, grade=0.0, lead=6.0, hz=10, relalt_grade=None, alt_of=None):
     """A GPX of the same drive, due east at 39.74 N, elevation 1,600 m + grade x distance, speed in m/s, starting `lead` s before the log
     at 2026-10-01 18:00 UTC. Exact: no GPS noise. relalt_grade adds the Dyno Logger app's barometric altitude (<dl:relalt>, metres since
-    the start) on that grade, which the page should prefer over <ele> for road grade."""
+    the start) on that grade, which the page should prefer over <ele> for road grade. alt_of(d) (metres, d in metres from the track's
+    first point) replaces both: <ele> is 1,600 m + alt_of(d) and <dl:relalt> is alt_of(d), for a road whose grade changes."""
     import datetime
     base = datetime.datetime(2026, 10, 1, 18, 0, 0)
     T = [-lead] + times + [times[-1] + 4.0]
@@ -566,9 +567,10 @@ def synth_track(times, speeds, grade=0.0, lead=6.0, hz=10, relalt_grade=None):
     while x <= T[-1]:
         d, vv = at(x, D), at(x, V)
         ts = (base + datetime.timedelta(seconds=x + lead)).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
-        pts.append(f'<trkpt lat="39.7400000" lon="{-104.98 + d / (111320 * math.cos(math.radians(39.74))):.7f}"><ele>{1600 + grade * d:.2f}</ele>'
+        ra = alt_of(d) if alt_of else relalt_grade * d if relalt_grade is not None else None
+        pts.append(f'<trkpt lat="39.7400000" lon="{-104.98 + d / (111320 * math.cos(math.radians(39.74))):.7f}"><ele>{1600 + (alt_of(d) if alt_of else grade * d):.2f}</ele>'
                    f'<time>{ts}</time><speed>{vv:.3f}</speed>'
-                   + (f'<dl:relalt>{relalt_grade * d:.2f}</dl:relalt><dl:pressure>{1013 - relalt_grade * d * .12:.2f}</dl:pressure>' if relalt_grade is not None else "")
+                   + (f'<dl:relalt>{ra:.2f}</dl:relalt><dl:pressure>{1013 - ra * .12:.2f}</dl:pressure>' if ra is not None else "")
                    + '</trkpt>')
         x += 1.0 / hz
     return '<?xml version="1.0"?><gpx version="1.1" creator="synthetic"><trk><trkseg>' + "".join(pts) + "</trkseg></trk></gpx>"
@@ -1135,6 +1137,127 @@ async def garage_keys(browser):
     await ctx.close()
 
 
+async def grade_profile(browser):
+    """Road grade along a pull. With the logger's barometric altitude the grade is followed point by point (a crest from +2% to -2%,
+    whose straight-line average is about 0, must still be in the power), with GPS elevation only it is one straight line per pull,
+    a typed grade is used as typed, and the grade line under the log message reports it with its warnings. baroSpeed() finds a
+    barometer that moves with speed against GPS elevation, and finds nothing when it does not."""
+    rows, T, V = ["Time (sec),Engine Speed (RPM),Vehicle Speed (mph),Accel Pedal Position (%)"], [], []
+    for i in range(0, 316):
+        t = i * 0.0222
+        rpm = 2000 + 800 * t - 30 * t * t
+        mph = rpm / 67
+        rows.append(f"{t:.3f},{rpm:.0f},{mph:.3f},100")
+        T.append(t)
+        V.append(mph * 0.44704)
+    log = "\n".join(rows)
+    lead = 6.0
+    # distance along the track (the same trapezoid synth_track uses) at the log's first and last sample
+    d0 = lead * V[0]
+    d1 = d0 + sum((T[i] - T[i - 1]) * (V[i] + V[i - 1]) / 2 for i in range(1, len(T)))
+    L = d1 - d0
+    crest_g = lambda d: 0.02 - 0.04 * min(max(d - d0, 0), L) / L          # grade (fraction): +2% at the start, -2% at the end
+    def crest(d):                                                          # its altitude, metres
+        x = min(max(d - d0, 0), L)
+        return 0.02 * x - 0.02 * x * x / L + (d - d0 - x) * crest_g(d)
+
+    async def run(track, typed=None):
+        ctx, pg, errs = await open_page(browser, expand=True)
+        await pg.evaluate("""() => {for (const [k, v] of Object.entries({cd: 0, crr: 0, wind: 0, loss: 0, curb: 3300, load: 200}))
+            document.getElementById(k).value = v}""")
+        await pg.set_input_files("#file", {"name": "g.csv", "mimeType": "text/csv", "buffer": log.encode()})
+        await pg.wait_for_timeout(500)
+        await pg.set_input_files("#gps", {"name": "g.gpx", "mimeType": "application/gpx+xml", "buffer": track.encode()})
+        await pg.wait_for_timeout(1200)
+        if typed is not None:
+            await pg.fill("#grade", str(typed))
+            await pg.dispatch_event("#grade", "input")
+            await pg.wait_for_timeout(300)
+        r = await pg.evaluate("""() => ({pts: pulls[sel].pts.map(q => [q.s, q.hw]), gq: (({src, mean, lo, hi}) => ({src, mean, lo, hi}))(pulls[sel].gq),
+            line: ($('#grademsg') || {}).textContent || '', bad: [...document.querySelectorAll('#grademsg .bad')].map(e => e.textContent),
+            cond: $('#cond').textContent, m: (+$('#curb').value + +$('#load').value) * LB, G, HP})""")
+        await ctx.close()
+        return r, errs
+
+    flat, e1 = await run(synth_track(T, V, alt_of=lambda d: 0.0, lead=lead))
+    hill, e2 = await run(synth_track(T, V, alt_of=crest, lead=lead))
+    m, G, HP = flat["m"], flat["G"], flat["HP"]
+    def at(s, arr):
+        i = min(range(len(T)), key=lambda j: abs(T[j] - s))
+        return arr[i]
+    D = [d0]
+    for i in range(1, len(T)):
+        D.append(D[-1] + (T[i] - T[i - 1]) * (V[i] + V[i - 1]) / 2)
+    want = [m * G * math.sin(math.atan(crest_g(at(s, D)))) * at(s, V) / HP for s, _ in flat["pts"]]
+    got = [b[1] - a[1] for a, b in zip(flat["pts"], hill["pts"])]
+    rms = lambda xs: math.sqrt(sum(x * x for x in xs) / len(xs))
+    err = rms([g - w for g, w in zip(got, want)])
+    check("grade_profile: a crest's changing grade is in the power point by point (barometer)",
+          len(got) == len(want) and err < 0.1 * rms(want), f"rms error {err:.2f} HP of {rms(want):.2f}")
+    check("grade_profile: the crest's grade reads about +2% to -2% along the pull",
+          hill["gq"]["src"] == "baro" and hill["gq"]["hi"] > 1.4 and hill["gq"]["lo"] < -1.4, str(hill["gq"]))
+    check("grade_profile: the grade line and conditions line say barometer and along the pull, and warn that it changes",
+          "barometer" in hill["line"] and "along the pull" in hill["cond"] and any("crest" in b for b in hill["bad"]),
+          f"{hill['line']!r} | {hill['cond']!r} | {hill['bad']}")
+    check("grade_profile: a flat road gives no warning", flat["line"] and not flat["bad"], f"{flat['line']!r} {flat['bad']}")
+    # GPS elevation only (no barometer): one straight line, a steady 3% hill, warned as steep
+    ele, e3 = await run(synth_track(T, V, grade=0.03, lead=lead))
+    want = [m * G * math.sin(math.atan(0.03)) * at(s, V) / HP for s, _ in flat["pts"]]
+    got = [b[1] - a[1] for a, b in zip(flat["pts"], ele["pts"])]
+    check("grade_profile: with GPS elevation only the pull's straight-line grade is used",
+          ele["gq"]["src"] == "gps" and abs(ele["gq"]["mean"] - 3) < 0.05 and rms([g - w for g, w in zip(got, want)]) < 0.02 * rms(want),
+          f"{ele['gq']} rms {rms([g - w for g, w in zip(got, want)]):.3f}")
+    check("grade_profile: a 3% pull is warned as steep, and the line names GPS elevation",
+          "GPS elevation" in ele["line"] and any("steep" in b for b in ele["bad"]), f"{ele['line']!r} {ele['bad']}")
+    # a typed grade wins over the GPS file's, and there is no grade line
+    typ, e4 = await run(synth_track(T, V, alt_of=crest, lead=lead), typed=1)
+    want = [m * G * math.sin(math.atan(0.01)) * at(s, V) / HP for s, _ in flat["pts"]]
+    got = [b[1] - a[1] for a, b in zip(flat["pts"], typ["pts"])]
+    check("grade_profile: a typed grade is used as typed, with no grade line",
+          typ["gq"]["src"] == "typed" and not typ["line"] and rms([g - w for g, w in zip(got, want)]) < 0.02 * rms(want), str(typ["gq"]))
+    # baroSpeed: a barometer that reads 0.01 m per (m/s)^2 of speed, against a GPS elevation that wanders, and one that does not
+    ctx, pg, errs = await open_page(browser)
+    bs = await pg.evaluate("""() => {let z = 7; const rnd = () => (z = (z * 16807) % 2147483647) / 2147483647 - .5;
+      const run = k => {let w = 0; GPS = []; for (let i = 0; i < 1800; i++) {const t = i / 10, v = 25 + 15 * Math.sin(t / 9), h = 5 * Math.sin(t / 40);
+        w += rnd() * .3; GPS.push({t, lat: 0, lon: 0, v, ele: 1600 + h + w, ra: h + k * v * v + rnd() * .1})} return baroSpeed()};
+      return [run(.01), run(0)]}""")
+    await ctx.close()
+    check("grade_profile: baroSpeed finds a barometer that moves with speed", bs[0] and abs(bs[0]["k"] - .01) < 3 * bs[0]["se"] and abs(bs[0]["k"]) > 3 * bs[0]["se"], str(bs))
+    check("grade_profile: and nothing when it does not", bs[1] and abs(bs[1]["k"]) < 3 * bs[1]["se"], str(bs))
+    errs = e1 + e2 + e3 + e4 + errs
+    check("grade_profile: no page errors", not errs, "; ".join(errs[:3]))
+
+
+async def gearing_helper(browser):
+    """Work Out RPM per MPH from Tire Size and Gearing: tire sizes parse to a diameter, the result goes into RPM per MPH tagged typed,
+    a GPS-only run then gets RPM and torque, bad input is refused, and the helper is outside what Print draws."""
+    ctx, pg, errs = await open_page(browser, expand=True)
+    d = await pg.evaluate("['245/40R18', 'P245/40ZR18 95Y', '225 / 45 R 17', '26x10.5R15', '26.0 in', '27', 'junk'].map(tireDia)")
+    want = [18 + 2 * 245 * .4 / 25.4, 18 + 2 * 245 * .4 / 25.4, 17 + 2 * 225 * .45 / 25.4, 26, 26, 27]
+    check("gearing_helper: tire sizes parse to their diameter", all(abs(a - b) < 1e-6 for a, b in zip(d, want)) and (d[-1] is None or math.isnan(d[-1])), str(d))
+    await pg.set_input_files("#gps", str(GPX))
+    await pg.wait_for_timeout(1200)
+    before = await pg.evaluate("$('#s2 .n').textContent")
+    await pg.evaluate("$('#gearing').open = true")
+    await pg.fill("#gtire", "245/40R18")
+    await pg.fill("#gratio", "1.0")
+    await pg.fill("#gfinal", "3.683")
+    await pg.click("#guse")
+    await pg.wait_for_timeout(2600)
+    r = await pg.evaluate("({v: +$('#rpmpm').value, src: srcOf('rpmpm'), tq: $('#s2 .n').textContent, axis: AX.u, msg: $('#gearmsg').textContent})")
+    exp = 1.0 * 3.683 * 63360 / (60 * math.pi * want[0])
+    check("gearing_helper: the result goes into RPM per MPH, tagged typed", abs(r["v"] - round(exp, 1)) < 1e-9 and r["src"] == "typed", str(r))
+    check("gearing_helper: a GPS-only run then has RPM and torque", r["axis"] == "RPM" and r["tq"] not in ("–", "N/A", before) and "RPM per MPH" in r["msg"], f"{before} {r}")
+    await pg.fill("#gratio", "")
+    await pg.click("#guse")
+    r2 = await pg.evaluate("({v: +$('#rpmpm').value, cls: $('#gearmsg').className})")
+    check("gearing_helper: missing gearing is refused and the field is left alone", r2["v"] == r["v"] and "err" in r2["cls"], str(r2))
+    inside = await pg.evaluate("!!document.querySelector('#fields #gearing, .opts #gearing')")
+    check("gearing_helper: the helper is outside #fields and .opts, so Print does not draw it", not inside)
+    check("gearing_helper: no page errors", not errs, "; ".join(errs))
+    await ctx.close()
+
+
 async def main():
     async with async_playwright() as pw:
         browser = await pw.chromium.launch()
@@ -1153,6 +1276,8 @@ async def main():
         await app_mode(browser)
         await shared_chart(browser)
         await garage_keys(browser)
+        await grade_profile(browser)
+        await gearing_helper(browser)
         await weather_pressure_temp(browser)
         if LOG:
             await with_log(browser)

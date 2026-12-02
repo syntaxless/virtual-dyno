@@ -101,6 +101,7 @@ legend{padding:0 8px;color:var(--hi)}
 #wx .wl{max-width:560px}
 #wx .wr{max-width:640px}
 #wx textarea{display:block;max-width:560px}
+#gearing .wr{max-width:640px;margin-top:4px}
 .drop b{display:block;font-weight:400;color:var(--hi)}
 .drop b::before{content:"> ";color:var(--fg)}
 .drop span{color:var(--mut);font-size:20px}
@@ -282,12 +283,18 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
    <label class="sl">Power Correction<select id="corr"><option value="none" selected>Uncorrected</option><option value="j1349">SAE J1349</option><option value="j607">SAE J607 (STD)</option><option value="din">DIN 70020</option><option value="iso">ISO 1585</option></select></label>
    <label class="sl">Smoothing<input type="range" id="smooth" min="1" max="10" value="7"></label>
    </div>
+   <details id="gearing"><summary>Work Out RPM per MPH from Tire Size and Gearing</summary>
+    <p class="hint" style="margin:6px 0 0">For a GPS-only run (no OBD-II or engine log), RPM and torque need the engine's RPM per MPH in the gear you pulled in. The tire size is the one on the sidewall; the gear and final drive ratios are in the owner's manual or a spec sheet.</p>
+    <div class="wr gw"><label class="wl wp">Tire Size<input type="text" id="gtire" placeholder="245/40R18 or 26.0 in" autocomplete="off" spellcheck="false"></label><label class="wl">Gear Ratio<input type="number" id="gratio" step=".001" placeholder="1.020"></label><label class="wl">Final Drive<input type="number" id="gfinal" step=".001" placeholder="3.683"></label></div>
+    <button class="btn" id="guse" type="button">Use for RPM per MPH</button>
+    <div class="msg" id="gearmsg"></div>
+   </details>
    </div>
   </fieldset>
   <div class="notes">
    <fieldset class="how shut"><legend><button type="button" class="tg" id="howtg" aria-expanded="false" aria-controls="howbody">How It Works</button></legend>
     <div id="howbody" hidden>
-     <p>Speed is turned into acceleration (a log whose speed moves in whole-MPH steps has it rebuilt from RPM first, which removes the staircase noise), then force = mass × acceleration + aerodynamic drag + rolling resistance + hills. Wheel Power is Force × Speed, and Crank Power adds drivetrain loss and the energy spent spinning up the engine. Density Altitude is filled in from your log's pressure and temperature. With no pressure in the log it uses GPS altitude, and fetching the weather adds that hour's sea-level pressure. That sets the air density, but you can overwrite it. If the log also has a coast-down (pedal at 0% and the clutch in, so RPM falls away from speed) long enough and slow enough to beat the default, Rolling Resistance is fitted from it, with the road grade taken from GPS elevation when a GPS file is loaded. A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast or your own typing. With GPS only there is no RPM, so power is plotted against Speed. Enter RPM per MPH for the gear you used to get RPM and torque. Peak Boost Pressure is not calculated: it is read from the log's boost column and averaged into the same 100 RPM steps as the power curve, so it can sit a few tenths under the single highest sample.</p>
+     <p>Speed is turned into acceleration (a log whose speed moves in whole-MPH steps has it rebuilt from RPM first, which removes the staircase noise), then force = mass × acceleration + aerodynamic drag + rolling resistance + hills. Wheel Power is Force × Speed, and Crank Power adds drivetrain loss and the energy spent spinning up the engine. Density Altitude is filled in from your log's pressure and temperature. With no pressure in the log it uses GPS altitude, and fetching the weather adds that hour's sea-level pressure. That sets the air density, but you can overwrite it. Road grade comes from the GPS file: with the Dyno Logger app's barometric altitude it is followed point by point along the pull, with GPS elevation alone it is one average per pull, and a line under the log message says how much each 1% is worth and warns when the road is steep, changes along the pull, or the sources disagree. If the log also has a coast-down (pedal at 0% and the clutch in, so RPM falls away from speed) long enough and slow enough to beat the default, Rolling Resistance is fitted from it, with the road grade taken from GPS elevation when a GPS file is loaded. A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast or your own typing. With GPS only there is no RPM, so power is plotted against Speed. Enter RPM per MPH for the gear you used to get RPM and torque. Peak Boost Pressure is not calculated: it is read from the log's boost column and averaged into the same 100 RPM steps as the power curve, so it can sit a few tenths under the single highest sample.</p>
     </div>
    </fieldset>
   </div>
@@ -509,10 +516,10 @@ function analyze(reset){
     return y};
   const Tc=(p.temp-32)*5/9,T=Tc+273.15,rho=1.225*Math.pow(1-2.25577e-5*p.da*.3048,4.25588);
   const pv=Math.min(p.humid,100)/100*610.78*Math.pow(10,7.5*Tc/(Tc+237.3)),pd=Math.max(5e4,(rho-pv/(461.495*T))*287.058*T);
-  const hwd=p.wind*MPH*Math.cos((p.wdir-p.head)*Math.PI/180),gr=Math.atan(p.grade/100);
+  const hwd=p.wind*MPH*Math.cos((p.wdir-p.head)*Math.PI/180);
   const kc=corrFactor(p.corr,T,pd,pd+pv),cn=$('#corr').selectedOptions[0].textContent;
   const srcTxt=D.gpsOnly?'GPS only':p.spd=='gps'&&gi?'Cobb log + GPS speed':p.spd=='cal'&&gi?`Cobb log scaled ×${gi.ratio.toFixed(3)} to GPS`:'Cobb log';
-  cond=`${srcTxt} · Air ${rho.toFixed(3)} kg/m³ (density altitude ${Math.round(p.da).toLocaleString()} ft, ${Math.round(p.temp)} °F, ${p.humid}% humidity) · ${hwd>=0?'headwind':'tailwind'} ${Math.abs(hwd/MPH).toFixed(1)} MPH · grade ${p.grade}% · ${p.corr=='none'?'uncorrected':`${cn} factor ${kc.toFixed(3)} applied`}`;
+  cond=`${srcTxt} · Air ${rho.toFixed(3)} kg/m³ (density altitude ${Math.round(p.da).toLocaleString()} ft, ${Math.round(p.temp)} °F, ${p.humid}% humidity) · ${hwd>=0?'headwind':'tailwind'} ${Math.abs(hwd/MPH).toFixed(1)} MPH · {G} · ${p.corr=='none'?'uncorrected':`${cn} factor ${kc.toFixed(3)} applied`}`;
   const m=(p.curb+p.load)*LB,mw=36,Ie=.2,lf=p.loss/100;
   coast=null;
   if(!D.gpsOnly&&ped){
@@ -533,14 +540,15 @@ function analyze(reset){
   if(!(coast&&coast.status=='pair')&&srcOf('cd')=='coast'){p.cd=CD0;$('#cd').value=CD0;src('cd',null)}   // a drag value from an earlier pair
   if((!coast||(coast.status!='ok'&&coast.status!='pair'))&&crrAuto&&srcOf('crr')=='coast'){p.crr=CRR0;$('#crr').value=CRR0;src('crr',null)}   // a value from an earlier fit
   pulls=raw.map(([a,b])=>{const pts=[];
-    const tr=Math.round(hw/3),Y=steady(a,b);
+    const tr=Math.round(hw/3),Y=steady(a,b),gq=pullGrade(gi?t[a]+gi.off:0,gi?t[b]+gi.off:0,p),gc=Math.atan(gq.mean/100),
+      gat=gq.prof?i=>Math.atan(profAt(gq.prof,t[i]+gi.off)/100):()=>gc;
     for(let i=a+tr;i<=b-tr;i++){
       const[ac,vv]=ls(i,Math.max(a,i-hw),Math.min(b,i+hw),Y);if(ac<=0||vv<=0)continue;
       const w=rpm[i]*Math.PI/30,kr=w/vv,ei=isFinite(kr)?Ie*kr*kr*ac*vv:0;
-      const va=vv+hwd,Pw=((m+mw)*ac+.5*rho*p.cd*p.area*va*Math.abs(va)+p.crr*m*G+m*G*Math.sin(gr))*vv;
+      const va=vv+hwd,Pw=((m+mw)*ac+.5*rho*p.cd*p.area*va*Math.abs(va)+p.crr*m*G+m*G*Math.sin(gat(i)))*vv;
       const Pc=Pw/(1-lf)+ei;
       pts.push({r:X[i],s:t[i],hw:Pw/HP*kc,hp:Pc/HP*kc,tq:Pc/w*LBFT*kc,bp:D.boost?D.boost[i]:NaN})}
-    return{a,b,pts,lo:Math.round(X[a]),hi:Math.round(X[b]),dur:t[b]-t[a],rm:rpm[b]/(vs[b]/MPH),v0:vs[a]/MPH,v1:vs[b]/MPH}}).filter(q=>q.pts.length>5);
+    return{a,b,pts,lo:Math.round(X[a]),hi:Math.round(X[b]),dur:t[b]-t[a],rm:rpm[b]/(vs[b]/MPH),v0:vs[a]/MPH,v1:vs[b]/MPH,gq,gk:m*G*.01/(1-lf)/HP*kc}}).filter(q=>q.pts.length>5);   // gk x speed: crank HP per 1% of grade
   if(reset||sel>=pulls.length){sel=0;pulls.forEach((q,i)=>{if(q.hi-q.lo>pulls[sel].hi-pulls[sel].lo)sel=i})}
   if(reset&&GPS&&pulls.length)return fromGPS(1);render()}
 
@@ -583,6 +591,23 @@ function replay(){
     else $('#ro').textContent=HINT};
   grow=0;gAF=requestAnimationFrame(step)}
 
+/* RPM per MPH from the tire and the gearing, for a GPS-only run: RPM = MPH x gear x final drive x 63,360 / (60 pi D), D the tire's
+   diameter in inches from its size (245/40R18: 18 + 2 x 245 x 0.40 / 25.4), or typed straight in inches. It is the size on the
+   sidewall; a loaded tire rolls about 1-3% smaller, so RPM reads that much low (and torque that much high). Not saved with the car:
+   the result is, in RPM per MPH. */
+function tireDia(x){const s=String(x||'').trim().toUpperCase();
+  let m=/(\d{3})\s*\/\s*(\d{2})\s*[A-Z]*\s*R?\s*(\d{2}(?:\.\d)?)/.exec(s);if(m)return+m[3]+2*m[1]*m[2]/100/25.4;   // metric: 245/40R18, P245/40ZR18
+  m=/^(\d{2}(?:\.\d+)?)\s*X\s*\d+(?:\.\d+)?\s*R?\s*\d{2}/.exec(s);if(m)return+m[1];                                   // flotation: 26x10.5R15
+  m=/^(\d{2}(?:\.\d+)?)\s*(?:IN|"|INCH(?:ES)?)?$/.exec(s);return m?+m[1]:NaN}                                               // a diameter in inches
+const rpmPerMph=(D,gear,fin)=>gear*fin*63360/(60*Math.PI*D);
+function useGearing(){const M=$('#gearmsg'),dia=tireDia($('#gtire').value),g=+$('#gratio').value,f=+$('#gfinal').value;
+  if(!(dia>=15&&dia<=45)){M.className='msg err';M.textContent='Type a tire size like 245/40R18, or the diameter in inches.';return}
+  if(!(g>.3&&g<7&&f>1.5&&f<8)){M.className='msg err';M.textContent='Type the gear ratio (about 0.5 to 5) and the final drive (about 2.5 to 5).';return}
+  const r=rpmPerMph(dia,g,f);$('#rpmpm').value=r.toFixed(1);src('rpmpm','typed');
+  try{localStorage.setItem('dyno-gearing',JSON.stringify({t:$('#gtire').value,g:$('#gratio').value,f:$('#gfinal').value}))}catch{/* storage off */}
+  M.className='msg';M.textContent=`A ${dia.toFixed(1)} in tire, ${g} gear and ${f} final drive: ${r.toFixed(1)} RPM per MPH, put in the RPM per MPH field. A loaded tire rolls 1-3% smaller than its size, so if you have an engine log in the same gear, the RPM per MPH it shows is closer.`;
+  if(D)analyze(false)}
+
 // The coast-down line under the log message: what was found, what it was used for, or why not.
 function coastLine(c){
   const e=document.createElement('span'),ap=x=>{const q=document.createElement('span');q.className='ap';q.textContent=x;return q};e.id='coastmsg';e.append(document.createElement('br'));
@@ -605,9 +630,28 @@ function coastLine(c){
   else e.append(`A ${run} gives rolling resistance ${r3}, outside the believable range (${CRR_RANGE[0]} to ${CRR_RANGE[1]}), so it was not used. A hill, a headwind or braking would cause that.`);
   return e}
 
+// The road grade of a pull for the conditions line under the graph.
+function gradeTxt(q){const f=x=>(Math.abs(x)<.05?0:x).toFixed(1);
+  if(q.src=='baro')return`grade ${f(q.mean)}% (barometer`+(q.prof&&q.hi-q.lo>=.3?`, ${f(q.lo)} to ${f(q.hi)}% along the pull)`:')');
+  if(q.src=='gps')return`grade ${f(q.mean)}% (GPS elevation)`;
+  return`grade ${q.mean}%`}
+// The road grade line under the log message, for a grade taken from the GPS file: where it came from, what 1% is worth, and warnings.
+function gradeLine(q){
+  const g=q.gq,e=document.createElement('span'),ap=x=>{const z=document.createElement('span');z.className='ap';z.textContent=x;return z},
+    bad=x=>{const z=document.createElement('span');z.className='bad';z.textContent=x;return z},f=x=>(Math.abs(x)<.05?0:x).toFixed(1),
+    hp=Math.max(1,Math.round(q.gk*q.v1*MPH));
+  e.id='grademsg';e.append(document.createElement('br'),'Road grade ',ap(f(g.mean)+'%'),` from the ${g.src=='baro'?"phone's barometer":'GPS elevation'} over ${Math.round(g.len)} m of road`
+    +(g.prof&&g.hi-g.lo>=.3?`, ${f(g.lo)} to ${f(g.hi)}% along the pull and followed point by point`:'')+`. Each 1% is about ${hp} HP at ${Math.round(q.v1)} MPH.`);
+  if(g.src=='gps'&&g.sig>=.3)e.append(` GPS elevation is only good to about +/-${g.sig.toFixed(1)}% over this distance (about +/-${Math.round(hp*g.sig)} HP). The Dyno Logger app's barometer, or a longer pull, firms it up.`);
+  if(Math.abs(g.mean)>=2)e.append(' ',bad('This is steep for a dyno pull: a small error in the grade becomes a big one in power, so a flatter road gives a firmer number.'));
+  if(g.prof&&g.hi-g.lo>=2)e.append(' ',bad('The grade changes a lot along this pull (a crest or a dip), so a steadier stretch of road is more repeatable.'));
+  if(g.ele!=null&&Math.abs(g.mean-g.ele)>Math.max(.5,300/g.len))e.append(' ',bad(`The barometer and GPS elevation disagree on this pull's grade (${f(g.mean)}% against ${f(g.ele)}%); the barometer's is used, but one of them is off.`));
+  if(g.drift!=null&&Math.abs(g.drift)>=1)e.append(' ',bad(`On this drive the phone's barometer moved with speed: about ${g.drift.toFixed(1)} m from this pull's start speed to its end speed, which would read as ${f(g.drift/g.len*100)}% of grade. Cabin air pressure changes with speed (vents, windows, sunroof), so keep them the same for every run, or check the grade against a flat road.`));
+  return e}
+
 function render(){
-  const S=$('#pull'),old=$('#nopull'),oc=$('#coastmsg');if(old)old.remove();if(oc)oc.remove();$('#spd').disabled=!(D&&!D.gpsOnly&&gi);
-  $('#cond').textContent=pulls.length?cond+(pulls[sel]&&isFinite(pulls[sel].rm)&&!D.gpsOnly?` · this pull is about ${pulls[sel].rm.toFixed(1)} RPM per MPH`:''):'';
+  const S=$('#pull'),old=$('#nopull'),oc=$('#coastmsg'),og=$('#grademsg');if(old)old.remove();if(oc)oc.remove();if(og)og.remove();$('#spd').disabled=!(D&&!D.gpsOnly&&gi);
+  $('#cond').textContent=pulls.length?cond.replace('{G}',gradeTxt(pulls[sel]?pulls[sel].gq:{mean:P().grade}))+(pulls[sel]&&isFinite(pulls[sel].rm)&&!D.gpsOnly?` · this pull is about ${pulls[sel].rm.toFixed(1)} RPM per MPH`:''):'';
   S.innerHTML=pulls.map((q,i)=>`<option value="${i}">Pull ${i+1}: ${q.lo.toLocaleString()}–${q.hi.toLocaleString()} ${AX.u}, ${q.dur.toFixed(1)} s</option>`).join('')||'<option>No pull selected</option>';
   S.disabled=!pulls.length;hov=-1;if(fresh)shown={};
   if(!pulls.length){cur=null;['s1','s2','s3','s4'].forEach(i=>{roll(i,NaN);$('#'+i+' em').textContent=''});toApp({type:'peaks',pulls:0});tellFields();
@@ -615,6 +659,7 @@ function render(){
       e.append(document.createElement('br'),b,' Log a clean pull with the pedal fully down, or lower the throttle position (%).');$('#msg').append(e)}
     $('#ro').textContent='';$('#print').disabled=true;fresh=false;draw();return}
   if(coast)$('#msg').append(coastLine(coast));
+  if(pulls[sel]&&(pulls[sel].gq.src=='baro'||pulls[sel].gq.src=='gps'))$('#msg').append(gradeLine(pulls[sel]));
   $('#print').disabled=false;S.value=sel;const pp=P();cur=build(pulls[sel],pp);
   const pk=f=>cur.reduce((b,q)=>q[f]>b[f]||!isFinite(b[f])?q:b),h=pk('hp'),t=pk('tq'),w=pk('hw'),b=pk('bp'),hasT=isFinite(t.tq),hasB=isFinite(b.bp);
   const at=q=>AX.u=='MPH'?Math.round(q.r)+' MPH':(Math.round(q.r/10)*10).toLocaleString()+' RPM';
@@ -729,16 +774,70 @@ function parseGPS(text){
 const gAt=(T,k)=>{const g=GPS;let lo=0,hi=g.length-1;if(T<=g[0].t)return g[0][k];if(T>=g[hi].t)return g[hi][k];while(hi-lo>1){const m=(lo+hi)>>1;g[m].t<=T?lo=m:hi=m}const w=(T-g[lo].t)/(g[hi].t-g[lo].t);return g[lo][k]*(1-w)+g[hi][k]*w};
 
 // Mean altitude (ft) and road grade (%, the slope of a straight line through elevation against distance travelled) of the GPS points
-// between two GPS times; n and len (metres of track) say how much it was fitted to.
-function elev(T0,T1){
+// between two GPS times; n and len (metres of track) say how much it was fitted to. eleOnly: use GPS <ele> even when the barometer is there.
+function elev(T0,T1,eleOnly){
   const W=GPS.filter(p=>p.t>=T0&&p.t<=T1&&p.ele!=null);let grade=null,alt=null,len=0;
   if(W.length){alt=W.reduce((s,p)=>s+p.ele,0)/W.length/.3048}
   // grade from the phone's barometric altitude when every point has it, else from GPS elevation
-  const baro=W.length>=4&&W.every(p=>p.ra!=null),z=p=>baro?p.ra:p.ele;
+  const baro=!eleOnly&&W.length>=4&&W.every(p=>p.ra!=null),z=p=>baro?p.ra:p.ele;
   if(W.length>=4){const X=[0];for(let i=1;i<W.length;i++)X.push(X[i-1]+dist(W[i-1],W[i]));len=X[X.length-1];
     const mx=X.reduce((s,x)=>s+x,0)/X.length,my=W.reduce((s,p)=>s+z(p),0)/W.length;let sxy=0,sxx=0;W.forEach((p,i)=>{sxy+=(X[i]-mx)*(z(p)-my);sxx+=(X[i]-mx)**2});
     if(sxx>0)grade=sxy/sxx*100}
   return{grade,alt,len,n:W.length,baro}}
+
+/* Road grade along a pull. With the Dyno Logger app's barometric altitude (<dl:relalt>) on every point, the grade at each GPS point
+   is the slope of a straight line through altitude against distance within GW metres either side, so a crest or a dip in the
+   middle of a pull is followed (a 1% grade on a 3,500 lb car at 100 MPH is about 9 HP). GPS <ele> alone wanders by metres, too much
+   for that, so a pull with only GPS elevation keeps one straight line (elev()). Returns [{t, g}] (GPS time, %) or null. */
+const GW=75;
+function gradeProf(T0,T1){
+  if(GPS.some(p=>p.t>=T0&&p.t<=T1&&p.ra==null))return null;
+  const W=GPS.filter(p=>p.t>=T0-10&&p.t<=T1+10&&p.ra!=null);if(W.length<8)return null;
+  const X=[0];for(let i=1;i<W.length;i++)X.push(X[i-1]+dist(W[i-1],W[i]));
+  const out=[];let lo=0,hi=0;
+  for(let i=0;i<W.length;i++){
+    while(X[lo]<X[i]-GW)lo++;hi=Math.max(hi,i);while(hi+1<W.length&&X[hi+1]<=X[i]+GW)hi++;
+    if(W[i].t<T0-1||W[i].t>T1+1||X[hi]-X[lo]<GW||hi-lo<4)continue;
+    let n=0,sx=0,sy=0;for(let j=lo;j<=hi;j++){n++;sx+=X[j];sy+=W[j].ra}
+    const mx=sx/n,my=sy/n;let sxy=0,sxx=0;for(let j=lo;j<=hi;j++){sxy+=(X[j]-mx)*(W[j].ra-my);sxx+=(X[j]-mx)**2}
+    if(sxx>0)out.push({t:W[i].t,g:sxy/sxx*100})}
+  return out.length>=2?out:null}
+const profAt=(P,T)=>{if(T<=P[0].t)return P[0].g;const k=P.length-1;if(T>=P[k].t)return P[k].g;let lo=0,hi=k;
+  while(hi-lo>1){const m=(lo+hi)>>1;P[m].t<=T?lo=m:hi=m}const w=(T-P[lo].t)/(P[hi].t-P[lo].t);return P[lo].g*(1-w)+P[hi].g*w};
+
+/* Cabin air pressure moves with speed (the body's airflow and the vents), and the phone's barometer reads it as altitude. Over the
+   whole drive, the barometric altitude less the GPS elevation is fitted as a + b t + k v^2: GPS elevation wanders but does not follow
+   speed, so k is how many metres the barometer reads per (m/s)^2. Its standard error is widened for the GPS error's slow wander (one
+   independent point per ~5 s). Returns {k, se} or null. Computed once per GPS file. */
+function baroSpeed(){
+  const W=GPS.filter(p=>p.ra!=null&&p.ele!=null&&p.v!=null);if(W.length<60)return null;
+  const T0=W[0].t,dur=W[W.length-1].t-T0,v2=W.map(p=>p.v*p.v),vmx=Math.max(...v2),vmn=Math.min(...v2);
+  if(dur<60||vmx-vmn<400)return null;   // a minute or more, and speeds at least 20 m/s (45 MPH) apart
+  // least squares y = a + b t + k v2 (3x3 normal equations)
+  const A=[[0,0,0],[0,0,0],[0,0,0]],B=[0,0,0];
+  W.forEach((p,i)=>{const x=[1,(p.t-T0)/dur,v2[i]/1e3],y=p.ra-p.ele;for(let r=0;r<3;r++){B[r]+=x[r]*y;for(let c=0;c<3;c++)A[r][c]+=x[r]*x[c]}});
+  const inv=m=>{const[a,b,c]=m[0],[d,e,f]=m[1],[g,h,i]=m[2],det=a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g);if(Math.abs(det)<1e-12)return null;
+    return[[(e*i-f*h)/det,(c*h-b*i)/det,(b*f-c*e)/det],[(f*g-d*i)/det,(a*i-c*g)/det,(c*d-a*f)/det],[(d*h-e*g)/det,(b*g-a*h)/det,(a*e-b*d)/det]]};
+  const Q=inv(A);if(!Q)return null;const c=Q.map(r=>r[0]*B[0]+r[1]*B[1]+r[2]*B[2]);
+  let ss=0;W.forEach((p,i)=>{const r=p.ra-p.ele-(c[0]+c[1]*(p.t-T0)/dur+c[2]*v2[i]/1e3);ss+=r*r});
+  const s2=ss/Math.max(1,W.length-3),eff=Math.max(1,W.length/Math.max(4,dur/5));   // points per independent GPS error
+  return{k:c[2]/1e3,se:Math.sqrt(s2*Q[2][2]*eff)/1e3}}
+
+/* Road grade of one pull, for the force and the readout: the barometric profile (gradeProf) when the GPS file has it, else one
+   straight line through GPS elevation (elev), else the Road Grade field. Only used when the field holds the GPS value (tag gps);
+   a grade the user typed is used as typed. The uncertainty is that of the mean: 0.4 m of barometric drift or 1.5 m of GPS
+   elevation over the pull's length (the same figures the coast-down fits use). */
+function pullGrade(T0,T1,p){
+  const typed={src:srcOf('grade')=='typed'?'typed':'field',mean:p.grade};
+  if(!(gi&&GPS&&srcOf('grade')=='gps'))return typed;
+  const e=elev(T0,T1);if(e.grade==null||e.n<4||e.len<50)return typed;
+  const prof=e.baro?gradeProf(T0,T1):null,len=e.len,r={src:e.baro?'baro':'gps',mean:e.grade,len,prof,sig:(e.baro?.4:1.5)/len*100};
+  if(prof){const g=prof.filter(q=>q.t>=T0&&q.t<=T1).map(q=>q.g);if(g.length){r.lo=Math.min(...g);r.hi=Math.max(...g)}
+    // GPS elevation's own straight line, to cross-check the barometer
+    r.ele=elev(T0,T1,true).grade;
+    if(GPS.bs===undefined)GPS.bs=baroSpeed();
+    const bs=GPS.bs;if(bs&&Math.abs(bs.k)>3*bs.se){const v0=gAt(T0,'v'),v1=gAt(T1,'v');r.drift=bs.k*(v1*v1-v0*v0)}}
+  return r}
 
 function matchGPS(a,b){
   const{t,v}=D,g=GPS,L=t[b]-t[a],T0=g[0].t,T1=g[g.length-1].t;
@@ -767,7 +866,7 @@ function fromGPS(init){
   analyze(false)}
 function gpsOnly(){
   atm.baro=0;atm.wp=0;const g=GPS,t0=g[0].t;D={t:g.map(p=>p.t-t0),v:g.map(p=>p.v),rpm:g.map(()=>NaN),ped:null,n:g.length,gpsOnly:true};
-  $('#msg').className='msg';$('#msg').textContent='GPS only: power is plotted against speed. Enter RPM per MPH for your gear (under Car & Conditions) to get RPM and torque.';analyze(true)}
+  $('#msg').className='msg';$('#msg').textContent='GPS only: power is plotted against speed. Enter RPM per MPH for your gear (under Car & Conditions, which can work it out from tire size and gearing) to get RPM and torque.';analyze(true)}
 const readGPS=f=>f&&f.text().then(tx=>{const M=$('#gmsg');
   try{GPS=parseGPS(tx);gpsName=f.name;fresh=true;M.className='msg';M.textContent=`${f.name}: ${GPS.length} GPS points at about ${Math.round(GPS.hz)} Hz.`;
     if(!D||D.gpsOnly)gpsOnly();else if(pulls.length)fromGPS(1);count('gps-loaded',1)}
@@ -1036,7 +1135,9 @@ async function showShared(){const m=/^#c=([\w-]+)$/.exec(location.hash);if(!m)re
 fi.onchange=()=>{const f=fi.files[0];fi.value='';read(f)};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};dz.ondragleave=()=>dz.classList.remove('on');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');read(e.dataTransfer.files[0])};
-$('#demo').onclick=()=>{demo();count('demo',1)};$('#pull').onchange=e=>{sel=+e.target.value;fresh=true;GPS?fromGPS():render()};
+$('#demo').onclick=()=>{demo();count('demo',1)};$('#guse').onclick=useGearing;
+try{const q=JSON.parse(localStorage.getItem('dyno-gearing')||'null');if(q){$('#gtire').value=q.t||'';$('#gratio').value=q.g||'';$('#gfinal').value=q.f||''}}catch{/* storage off */}
+$('#pull').onchange=e=>{sel=+e.target.value;fresh=true;GPS?fromGPS():render()};
 document.querySelectorAll('#fields input,#smooth,#corr,#spd').forEach(el=>el.addEventListener('input',()=>{if(el.id=='head')headSet=true;if(el.id=='da')daAuto=false;else if(el.id=='temp'||el.id=='humid')syncDA();if(el.id=='crr')crrAuto=false;src(el.id,'typed');analyze(false)}));
 addEventListener('resize',draw);
 const RB=(()=>{
