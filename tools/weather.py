@@ -9,7 +9,7 @@ Review the diff before using --update: every changed line is a behaviour change.
 """
 import asyncio, json, sys, re, os, difflib, builtins
 from playwright.async_api import async_playwright
-from common import URL, LOG, GPX, TOOLS, init_script
+from common import LAUNCH_ARGS, URL, LOG, GPX, TOOLS, init_script
 
 if not LOG:
     sys.exit("Set DYNO_LOG=/path/to/accessport.csv (the suite needs a real Accessport log).")
@@ -33,7 +33,7 @@ def fc(day='2026-10-01'):
 DEN=json.dumps({'results':[{'id':5419384,'name':'Denver','latitude':39.7392,'longitude':-104.9847,'elevation':1600,'timezone':'America/Denver','country':'United States','admin1':'Colorado'}]})
 async def main():
     async with async_playwright() as pw:
-        b=await pw.chromium.launch();errs=[];reqs=[]
+        b=await pw.chromium.launch(args=LAUNCH_ARGS);errs=[];reqs=[]
         ctx=await b.new_context(viewport={'width':1200,'height':900},reduced_motion='reduce',permissions=['geolocation'],geolocation={'latitude':39.7392,'longitude':-104.9847})
         pg=await ctx.new_page()
         pg.on('pageerror',lambda e:errs.append(str(e)))

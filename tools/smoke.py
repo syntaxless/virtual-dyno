@@ -21,7 +21,7 @@ import time
 
 from playwright.async_api import async_playwright
 
-from common import GPX, REPO, init_script, open_page
+from common import LAUNCH_ARGS, GPX, REPO, init_script, open_page
 
 WIDTHS = (320, 375, 480, 600, 768, 1024, 1100, 1200)
 BANNER = {320: "stack", 375: "stack", 480: "stack", 600: "row", 768: "row", 1024: "row", 1100: "row", 1200: "row"}   # phones: stacked; wider: one row
@@ -36,6 +36,9 @@ LAYOUT = """(()=>{
           shown:shown.length, artMode:art&&art.classList.contains('row')?'row':'stack', artOver:art?art.scrollWidth-art.clientWidth:999,
           artL:art?Math.round(art.getBoundingClientRect().left):-999, artT:art?Math.round(art.getBoundingClientRect().top):-999,
           artB:art?Math.round(art.getBoundingClientRect().bottom):-999, artPx:art?parseFloat(getComputedStyle(art).fontSize):0,
+          artCW:art?art.clientWidth:0, artFF:art?getComputedStyle(art).fontFamily.split(',')[0]:'',
+          artAdv:art?(()=>{const c=document.createElement('canvas').getContext('2d');c.font=getComputedStyle(art).font;return c.measureText('#'.repeat(100)).width/100/parseFloat(getComputedStyle(art).fontSize)})():0,
+          vt:document.fonts.check('20px VT323'),
           stageL:Math.round(document.querySelector('.stage').getBoundingClientRect().left),
           stageR:Math.round(document.querySelector('.stage').getBoundingClientRect().right),
           stageT:Math.round(document.querySelector('.stage').getBoundingClientRect().top),
@@ -66,7 +69,8 @@ async def layout(browser):
         check(f"{w}px: no horizontal scroll", m["sw"] <= m["vw"], f"scrollWidth {m['sw']} vs {m['vw']}")
         check(f"{w}px: exactly one banner shown, the {BANNER[w]} one", m["shown"] == 1 and m["artMode"] == BANNER[w],
               f"{m['shown']} shown, mode {m['artMode']}")
-        check(f"{w}px: ASCII art fits", m["artOver"] <= 1, f"overflow {m['artOver']}px")
+        check(f"{w}px: ASCII art fits", m["artOver"] <= 1,
+              f"overflow {m['artOver']}px; {m['artPx']}px {m['artFF']}, {m['artAdv']:.3f}em per character, box {m['artCW']}px, VT323 loaded {m['vt']}")
         if w in BESIDE:
             check(f"{w}px: the banner sits to the right of the car, side by side, and is still legible",
                   m["artL"] >= m["stageR"] and m["artT"] < m["stageB"] and m["artB"] > m["stageT"] and m["artPx"] >= 13
@@ -695,7 +699,7 @@ async def web_app(browser):
 
 async def main():
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         steps = (layout, collapsible, correction_select, no_pulls_message, themes, boot, font, load_message, weather_row, tile_colors, tile_layout, field_tag_fit, unit_case, link_preview, web_app, realtime, print_button)
         for step in steps:
             if len(sys.argv) < 2 or step.__name__ in sys.argv[1:]:    # `python tools/smoke.py print_button` runs just that step

@@ -24,7 +24,7 @@ import sys
 from PIL import Image
 from playwright.async_api import async_playwright
 
-from common import OUT, REPO, open_page
+from common import LAUNCH_ARGS, OUT, REPO, open_page
 
 TOKENS = ("--bg", "--fg", "--dim", "--faint", "--halo", "--s2")
 G = 32                       # the pixel grid is G x G
@@ -135,7 +135,7 @@ def draw(tok, kind):
 
 async def read_tokens():
     async with async_playwright() as pw:
-        browser = await pw.chromium.launch()
+        browser = await pw.chromium.launch(args=LAUNCH_ARGS)
         ctx, pg, errs = await open_page(browser)
         tok = await pg.evaluate("t => Object.fromEntries(t.map(k => [k, getComputedStyle(document.documentElement).getPropertyValue(k).trim()]))",
                                 list(TOKENS))

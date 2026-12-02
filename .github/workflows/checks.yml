@@ -1,0 +1,54 @@
+name: Checks
+# The page's own browser checks, run on every push and pull request so they no longer depend on someone remembering.
+# smoke.py (layout, themes, Print, web app) and functional.py without DYNO_LOG (the generated-log checks; the owner's
+# log is never in the repo, so its checks and weather.py stay manual). contract.py checks the garage fields against
+# Dragon Drive's ecosystem contract, and icons.py --check that the committed icons still match the page's palette.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: syntaxless/dragon-drive
+          path: dragon-drive
+      - run: python3 tools/contract.py dragon-drive
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [smoke, functional, icons]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: pip install playwright==1.63.0 pillow
+      - run: python -m playwright install --with-deps chromium
+      - name: Keep Open-Meteo out of reach
+        # The checks expect no live weather (they mock Open-Meteo where they need it, as in the sandbox they were
+        # written in). A live answer changes the air density, so the reference numbers and the field tags would move.
+        run: echo "0.0.0.0 api.open-meteo.com archive-api.open-meteo.com geocoding-api.open-meteo.com" | sudo tee -a /etc/hosts
+      - name: smoke.py
+        if: matrix.suite == 'smoke'
+        run: python tools/smoke.py
+      - name: functional.py (generated logs only)
+        if: matrix.suite == 'functional'
+        run: python tools/functional.py
+      - name: Icons match the page's palette
+        if: matrix.suite == 'icons'
+        run: |
+          python tools/icons.py --check
+          for f in icon-192.png icon-512.png icon-maskable-512.png apple-touch-icon.png; do
+            cmp tools/out/$f icons/$f || { echo "icons/$f is out of date: run python tools/icons.py and commit icons/"; exit 1; }
+          done
