@@ -374,7 +374,8 @@ function parse(text){
     if(wx.rh!=null&&!(wx.rh>=0&&wx.rh<=100))wx.rh=null;if(wx.tF!=null&&!(wx.tF>-40&&wx.tF<150))wx.tF=null;if(wx.msl!=null&&!(wx.msl>870&&wx.msl<1090))wx.msl=null}
   const hasB=oi>=0&&bo.some(isFinite);
     const VR={curb:[500,15000],load:[0,3000],cd:[.1,1.5],area:[.5,8],tank:[1,60],fuel:[0,100]},veh={};
-  for(const k in vc){const a=avg(vv[k]);if(a!=null&&a>=VR[k][0]&&a<=VR[k][1])veh[k]=a}
+  const med=a=>{if(!a.length)return null;const b=[...a].sort((x,y)=>x-y),h=b.length>>1;return b.length%2?b[h]:(b[h-1]+b[h])/2};
+  for(const k in vc){const a=k=='fuel'?med(vv[k]):avg(vv[k]);if(a!=null&&a>=VR[k][0]&&a<=VR[k][1])veh[k]=a}   // fuel: the median, so slosh in a hard pull or a turn does not drag it
   // Dyno Logger 1.1 and 1.2 wrote Curb Weight already less the missing fuel and no Fuel Tank column: then the level must not come off again
   const net=veh.curb!=null&&veh.fuel!=null&&veh.tank==null;if(net)delete veh.fuel;
   return{t,rpm,v,ped:pi>=0?ped:null,boost:hasB?bo:null,n:t.length,amb,baro,wx,veh,net,info:`Using “${H[ri]}”, “${H[si]}”, ${pi>=0?'“'+H[pi]+'”':'no pedal column (pulls found from RPM and speed only)'}.${hasB?` Boost from “${H[oi]}”.`:''}${an}`}}
@@ -731,7 +732,8 @@ function load(text,name,fname){   // fname: what Print names its file after, whe
     for(const k of['fuel','tank'])if(was[k]=='log'&&D.veh[k]==null)$('#'+k).value=FIELDS.find(x=>x[0]==k)[2];   // a level or tank from the last log does not carry over
     crrAuto=true;if(D.amb!=null){$('#temp').value=D.amb;src('temp','log')}
     // the vehicle profile from the Dyno Logger app, unless the field was typed here
-    const vs=[];for(const[k,x]of Object.entries(D.veh))if(srcOf(k)!='typed'){const dec=k=='cd'?3:k=='area'?2:k=='tank'||k=='fuel'?1:0;$('#'+k).value=+x.toFixed(dec);src(k,'log');vs.push(fieldLabel(k).firstChild.textContent.replace(/ \(.*/,'')+' '+(+x.toFixed(dec)).toLocaleString())}
+    const vs=[];for(const[k,x]of Object.entries(D.veh))if(srcOf(k)!='typed'||k=='fuel'){   // the car's own fuel level (OBD-II) beats a typed one; type after loading to correct it
+    const dec=k=='cd'?3:k=='area'?2:k=='tank'||k=='fuel'?1:0;$('#'+k).value=+x.toFixed(dec);src(k,'log');vs.push(fieldLabel(k).firstChild.textContent.replace(/ \(.*/,'')+' '+(+x.toFixed(dec)).toLocaleString())}
     if(vs.length)M.textContent+=` From the logger app's vehicle profile: ${vs.join(', ')}.`;if(D.net)M.textContent+=' Its Curb Weight already has the missing fuel taken off.';atm.baro=D.baro||0;atm.wp=0;daAuto=true;syncDA();if(atm.baro)M.textContent+=` Density altitude set to ${$('#da').value} ft from the log's pressure and temperature.`;analyze(true);if(!gi)logWx()}
   catch(e){D=null;logName='';pulls=[];M.className='msg err';M.textContent=e.message;render();wxVis()}}
 

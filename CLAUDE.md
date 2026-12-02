@@ -384,7 +384,7 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   Curb Weight is with a full tank (as US specs give it), so `analyze()` uses `curb - fuelOff(p) + load`, `fuelOff` being
   `(1 - fuel/100) x tank x 6.1 lb` (`FUEL_LB`); 100% takes nothing off, so the defaults and the reference numbers are unchanged.
   `parse()` reads `Fuel Level (%)` (OBD-II PID 0x2F; the Dyno Logger app writes it, and a Cobb log may have one) and `Fuel Tank
-  (gal)` into `D.veh` like the other car columns, and `load()` fills them tagged `log`. Dyno Logger 1.1 and 1.2 wrote Curb Weight
+  (gal)` into `D.veh` like the other car columns (Fuel Level as the median over the log, so slosh in a pull or a turn does not move it), and `load()` fills them tagged `log`. Unlike the other car fields, the log's Fuel Level replaces a typed one (the owner's rule: the car's own reading is the better source); typing after the log loads still corrects it. Dyno Logger 1.1 and 1.2 wrote Curb Weight
   already less the missing fuel and no Fuel Tank column: such a log (`D.net`) leaves Fuel Level alone and the message says so, so the
   fuel is not taken off twice. A level or tank from the last log goes back to its default when the next log has none. The page does
   not draw the fuel weight anywhere else. `functional.py`'s `fuel_weight` checks it.

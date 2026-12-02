@@ -1304,6 +1304,12 @@ async def fuel_weight(browser):
     await pg.wait_for_timeout(300)
     f4 = await vals()
     check("fuel_weight: Fuel Level can be typed", f4["fuel"] == ["25", "typed"], str(f4))
+    n = iter(range(10 ** 6))
+    slosh = with_cols(txt, [("Fuel Level (%)", lambda r: 10 if next(n) % 3 == 0 else 50), ("Fuel Tank (gal)", lambda r: 20), ("Curb Weight (lbs)", lambda r: 3300)])
+    await pg.set_input_files("#file", {"name": "slosh.csv", "mimeType": "text/csv", "buffer": slosh.encode()})
+    await pg.wait_for_timeout(600)
+    f7 = await vals()
+    check("fuel_weight: the log's OBD-II level replaces a typed one, as the median (slosh ignored)", f7["fuel"] == ["50", "log"], str(f7))
     # the logger app passes the level typed on its Record screen as car.fuel; the log's own column wins over it
     await pg.evaluate("([c]) => dynoRun({csv: c, csvName: 'app.csv', car: {fuel: 30, tank: 18}})", [plain])
     await pg.wait_for_timeout(600)
