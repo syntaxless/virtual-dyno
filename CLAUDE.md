@@ -212,7 +212,9 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
 - **Dyno Logger app bridge** (logger 1.2, the owner's request 2026-12-01: the dyno as a tab in the iPhone app, fed straight from a
   run). The app bundles a copy of this page in a web view. `dynoRun({csv, csvName, gpx, gpxName})` does what loading the log and then
   the GPS file does (`load()`, then `readGPS()` with a `File` built from the text), and `toApp()` posts `{type:'peaks', pull, pulls,
-  axis, hp, hpAt, tq, tqAt, whp, boost}` from `render()` (or `{type:'peaks', pulls:0}` with no pull) to
+  axis, hp, hpAt, tq, tqAt, whp, boost, all}` from `render()` (`all`: every pull's `{pull, lo, hi, t0, t1, hp, hpAt, tq, tqAt, whp,
+  boost}`, `t0`/`t1` in seconds from the log's start, each built with the same settings, so a pull that is not shown uses the shown
+  pull's GPS heading and weather; the logger saves a result per pull, 2026-12-02) (or `{type:'peaks', pulls:0}` with no pull) to
   `window.webkit.messageHandlers.dyno`, which only the app has, so a browser sends nothing. The bundled copy opens from the app,
   not from `dyno.turboloser.co`, so GoatCounter never counts it. `dynoRun()` also takes `car` (the app's garage preset: any of the
   `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm tank tirew tirea wheel gear final`, plus `fuel`, the level typed on the app's Record screen for that run, which is tagged `typed` and reset to 100 by the next `dynoRun` with a `car`): after the log loads, `carFields()` fills only fields with no tag or an
@@ -252,6 +254,13 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   draws such a link: it sets `cur` from it, fills the tiles and the conditions line, says "Shared chart: <name>", and turns Print
   off (the fields under the chart are not the sharer's). A bad link shows an error line. `SITE` holds the domain; change it if
   `CNAME` changes. `window.dynoCurve()` hands the app the shown curve for its share card. `functional.py`'s `shared_chart` checks it.
+- **Drives from Dragon Drive** (the owner's request 2026-12-02: the dyno is the engine Dragon Drive and the logger sit on, so Dragon
+  Drive works out power only when asked, with this page and not a copy). Dragon Drive's "Open in Virtual Dyno" on a drive opens
+  `https://dyno.turboloser.co/#d=<data>`: JSON `{v:1, n:title, car:{Dragon Drive's metric car values, CARMAP keys}, pts:[[lat, lon,
+  t ms, speed m/s, alt m|null], ...]}`, deflated and base64url like a shared chart (the `#` part never reaches a server). `openDrive()`
+  builds a GPX from it and calls `dynoRun()` with the car's values through `carVals()` (also what `pickCar()` uses), tagged `car`,
+  then takes the hash out of the address bar. Dragon Drive keeps only a lighter copy of a drive (a point every 8 m or 3 s), so the
+  numbers are rougher than from a full track. `functional.py`'s `dragon_drive_link` checks it.
 - **Density altitude inputs.** The air density comes from the `da`, `temp` and `humid` fields (DA is filled in
   automatically until the user types in it). Its pressure comes from, in order: the log's "Ambient Pressure" column
   (`atm.baro`, a measurement, so it always wins), then the weather answer's sea-level pressure (`pressure_msl`)
