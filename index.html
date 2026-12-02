@@ -101,7 +101,6 @@ legend{padding:0 8px;color:var(--hi)}
 #wx .wl{max-width:560px}
 #wx .wr{max-width:640px}
 #wx textarea{display:block;max-width:560px}
-#gearing .wr{max-width:640px;margin-top:4px}
 .drop b{display:block;font-weight:400;color:var(--hi)}
 .drop b::before{content:"> ";color:var(--fg)}
 .drop span{color:var(--mut);font-size:20px}
@@ -137,7 +136,7 @@ summary:focus-visible{outline:1px dashed var(--hi);outline-offset:3px}
 #acct .acts{margin-left:auto}#acform input,#acct .ar input{font:inherit;font-size:20px}#acct .wr{max-width:640px}
 label.f{position:relative}
 label.f[data-src]::after{content:attr(data-src);position:absolute;right:24px;bottom:5px;font-size:16px;line-height:1;color:var(--s2);pointer-events:none}
-label.f[data-src=typed]::after{color:var(--dim)}
+label.f[data-src=typed]::after,label.f[data-src=tire]::after{color:var(--dim)}
 label.f,.sl{display:flex;flex-direction:column;justify-content:space-between;gap:2px;color:var(--mut);font-size:20px;line-height:1.05}
 input[type=number],input[type=text],input[type=date],input[type=time],select,textarea{width:100%;margin:0;font:inherit;font-size:22px;color:var(--hi);background:#000;border:1px solid var(--dim);border-radius:0;padding:1px 6px;caret-color:var(--fg);text-shadow:none}
 input[type=number]:focus,input[type=text]:focus,input[type=date]:focus,input[type=time]:focus,select:focus,textarea:focus{outline:0;border-color:var(--fg);box-shadow:0 0 9px rgba(var(--rgb),.5)}
@@ -283,18 +282,12 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
    <label class="sl">Power Correction<select id="corr"><option value="none" selected>Uncorrected</option><option value="j1349">SAE J1349</option><option value="j607">SAE J607 (STD)</option><option value="din">DIN 70020</option><option value="iso">ISO 1585</option></select></label>
    <label class="sl">Smoothing<input type="range" id="smooth" min="1" max="10" value="7"></label>
    </div>
-   <details id="gearing"><summary>Work Out RPM per MPH from Tire Size and Gearing</summary>
-    <p class="hint" style="margin:6px 0 0">For a GPS-only run (no OBD-II or engine log), RPM and torque need the engine's RPM per MPH in the gear you pulled in. The tire size is the one on the sidewall; the gear and final drive ratios are in the owner's manual or a spec sheet.</p>
-    <div class="wr gw"><label class="wl wp">Tire Size<input type="text" id="gtire" placeholder="245/40R18 or 26.0 in" autocomplete="off" spellcheck="false"></label><label class="wl">Gear Ratio<input type="number" id="gratio" step=".001" placeholder="1.020"></label><label class="wl">Final Drive<input type="number" id="gfinal" step=".001" placeholder="3.683"></label></div>
-    <button class="btn" id="guse" type="button">Use for RPM per MPH</button>
-    <div class="msg" id="gearmsg"></div>
-   </details>
    </div>
   </fieldset>
   <div class="notes">
    <fieldset class="how shut"><legend><button type="button" class="tg" id="howtg" aria-expanded="false" aria-controls="howbody">How It Works</button></legend>
     <div id="howbody" hidden>
-     <p>Speed is turned into acceleration (a log whose speed moves in whole-MPH steps has it rebuilt from RPM first, which removes the staircase noise), then force = mass × acceleration + aerodynamic drag + rolling resistance + hills. Wheel Power is Force × Speed, and Crank Power adds drivetrain loss and the energy spent spinning up the engine. Density Altitude is filled in from your log's pressure and temperature. With no pressure in the log it uses GPS altitude, and fetching the weather adds that hour's sea-level pressure. That sets the air density, but you can overwrite it. Road grade comes from the GPS file: with the Dyno Logger app's barometric altitude it is followed point by point along the pull, with GPS elevation alone it is one average per pull, and a line under the log message says how much each 1% is worth and warns when the road is steep, changes along the pull, or the sources disagree. If the log also has a coast-down (pedal at 0% and the clutch in, so RPM falls away from speed) long enough and slow enough to beat the default, Rolling Resistance is fitted from it, with the road grade taken from GPS elevation when a GPS file is loaded. A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast or your own typing. With GPS only there is no RPM, so power is plotted against Speed. Enter RPM per MPH for the gear you used to get RPM and torque. Peak Boost Pressure is not calculated: it is read from the log's boost column and averaged into the same 100 RPM steps as the power curve, so it can sit a few tenths under the single highest sample.</p>
+     <p>Speed is turned into acceleration (a log whose speed moves in whole-MPH steps has it rebuilt from RPM first, which removes the staircase noise), then force = mass × acceleration + aerodynamic drag + rolling resistance + hills. Wheel Power is Force × Speed, and Crank Power adds drivetrain loss and the energy spent spinning up the engine. Density Altitude is filled in from your log's pressure and temperature. With no pressure in the log it uses GPS altitude, and fetching the weather adds that hour's sea-level pressure. That sets the air density, but you can overwrite it. Road grade comes from the GPS file: with the Dyno Logger app's barometric altitude it is followed point by point along the pull, with GPS elevation alone it is one average per pull, and a line under the log message says how much each 1% is worth and warns when the road is steep, changes along the pull, or the sources disagree. If the log also has a coast-down (pedal at 0% and the clutch in, so RPM falls away from speed) long enough and slow enough to beat the default, Rolling Resistance is fitted from it, with the road grade taken from GPS elevation when a GPS file is loaded. A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast or your own typing. With GPS only there is no RPM, so power is plotted against Speed until RPM per MPH is known: a log with RPM measures it for the pull's gear, and with neither that nor a value of your own it is worked out from the tire size, gear ratio and final drive. Curb Weight is with a full tank, so the fuel that is missing (Fuel Tank times what Fuel Level leaves empty, 6.1 lb a gallon) comes off; Fuel Level comes from the log when the car reports it over OBD-II. Peak Boost Pressure is not calculated: it is read from the log's boost column and averaged into the same 100 RPM steps as the power curve, so it can sit a few tenths under the single highest sample.</p>
     </div>
    </fieldset>
   </div>
@@ -312,7 +305,7 @@ function count(p,ev){if(location.hostname!=='dyno.turboloser.co'||navigator.webd
     if(ev)q.set('e','true');else{q.set('t',document.title);q.set('r',document.referrer);q.set('s',screen.width)}
     new Image().src='https://dyno.goatcounter.com/count?'+q}catch{/* no count */}}
 const $=s=>document.querySelector(s),G=9.80665,LB=.45359237,MPH=.44704,HP=745.69987,LBFT=.737562;
-const FIELDS=[['curb','Curb Weight (lbs)',3300,10],['load','Driver + Cargo (lbs)',200,10],['cd','Drag Coefficient',.32,.01],['area','Frontal Area (m²)',2.2,.05],['crr','Rolling Resistance',.012,.001],['loss','Drivetrain Loss (%)',20,.5],['temp','Air Temp (°F)',70,1],['da','Density Altitude (ft)',0,100],['humid','Humidity (%)',25,5],['ped','Throttle Position >= (%)',90,1],['wind','Wind Speed (MPH)',0,1],['wdir','Wind From (° Compass)',0,10],['head','Car Heading (°)',0,1],['grade','Road Grade (%)',0,.1],['rpmpm','RPM per MPH (GPS Only)',0,.1]];
+const FIELDS=[['curb','Curb Weight (lbs)',3300,10],['load','Driver + Cargo (lbs)',200,10],['tank','Fuel Tank (gal)',14.5,.1],['fuel','Fuel Level (%)',100,1],['cd','Drag Coefficient',.32,.01],['area','Frontal Area (m²)',2.2,.05],['crr','Rolling Resistance',.012,.001],['loss','Drivetrain Loss (%)',20,.5],['temp','Air Temp (°F)',70,1],['da','Density Altitude (ft)',0,100],['humid','Humidity (%)',25,5],['ped','Throttle Position >= (%)',90,1],['wind','Wind Speed (MPH)',0,1],['wdir','Wind From (° Compass)',0,10],['head','Car Heading (°)',0,1],['grade','Road Grade (%)',0,.1],['rpmpm','RPM per MPH (GPS Only)',0,.1],['tirew','Tire Width (mm)','',5],['tirea','Tire Aspect (%)','',5],['wheel','Wheel Diameter (in)','',1],['gear','Pull Gear Ratio','',.001],['final','Final Drive Ratio','',.001]];
 $('#fields').innerHTML=FIELDS.map(([id,l,v,st])=>`<label class="f">${l}<input type="number" id="${id}" value="${v}" step="${st}"></label>`).join('');
 /* Power correction factor to a standard day. T: air temp (K), pd: dry-air pressure (Pa), pt: total pressure (Pa).
    J1349 and ISO 1585 reference 25 C and 99 kPa dry air; J607 (STD) 60 F, 29.92 inHg total pressure, no humidity term (a Dynojet's STD); DIN 70020 20 C, 1013 mbar total. */
@@ -324,11 +317,15 @@ function corrFactor(std,T,pd,pt){
   return 1}
 // A small tag in a field says where its value came from: the log, the GPS track, the weather, the coast-down, or typed by hand.
 // Fields with no tag still hold the page's default. The tag is CSS (label[data-src]::after), so Print, which reads the label text, never sees it.
-const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",car:"From your garage",typed:"Entered by hand"};
+const SRC={log:"From the log",gps:"From the GPS track",weather:"From the weather lookup",coast:"Measured from the coast-down",tire:"Worked out from tire size and gearing",car:"From your garage",typed:"Entered by hand"};
 const fieldLabel=id=>{const l=$('#'+id)&&$('#'+id).closest('label.f');return l||null};
 function src(id,kind){const l=fieldLabel(id);if(!l)return;if(kind){l.dataset.src=kind;l.title=SRC[kind]}else{delete l.dataset.src;l.removeAttribute('title')}tellFields()}
 const srcOf=id=>{const l=fieldLabel(id);return l?l.dataset.src||'':''};
 const clearSrc=()=>FIELDS.forEach(([id])=>{if(id!='crr'&&id!='cd'&&srcOf(id)!='typed')src(id,null)});   // crr: analyze() decides if an earlier fit still stands
+/* Fuel: Curb Weight is with a full tank (as US specs give it), so the fuel that is not in the tank comes off, 6.1 lb a US gallon of
+   gasoline. Fuel Tank is the car's (saved with it); Fuel Level is the run's, from the log's Fuel Level column (OBD-II PID 0x2F, the
+   Dyno Logger app writes it) or typed. 100% (the default) takes nothing off. */
+const FUEL_LB=6.1,fuelOff=p=>p.tank>0&&p.fuel>=0&&p.fuel<100?(1-p.fuel/100)*p.tank*FUEL_LB:0;
 const P=()=>{const o={smooth:+$('#smooth').value};FIELDS.forEach(([id])=>o[id]=+$('#'+id).value);o.corr=$('#corr').value;o.spd=$('#spd').value;return o};
 let D=null,logName='',gpsName='',pulls=[],sel=0,cur=null,hov=-1,mp={},GPS=null,gi=null,cond='',atm={baro:0,wp:0,alt:null},daAuto=true,crrAuto=true,coast=null,fresh=false,shown={},grow=1,gAF=0,AX={u:'RPM',bin:100,tick:500,span:1000};
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -345,7 +342,7 @@ function parse(text){
   const ai=f(/ambient/i,/press|baro/i),phi=f(/^phone pressure/i);let bi=f(/ambient.*press|baro/i);
   // Columns the Dyno Logger app adds: Open-Meteo's weather where the phone was at the run (one value per row, nearest snapshot)
   // and the vehicle profile typed in the app (Curb Weight is already less the fuel that was not in the tank)
-  const vc={curb:f(/^curb weight/i),load:f(/^driver \+ cargo/i),cd:f(/^drag coefficient/i),area:f(/^frontal area/i)},vv={curb:[],load:[],cd:[],area:[]};
+  const vc={curb:f(/^curb weight/i),load:f(/^driver \+ cargo/i),cd:f(/^drag coefficient/i),area:f(/^frontal area/i),tank:f(/^fuel tank/i),fuel:f(/^fuel level/i)},vv={curb:[],load:[],cd:[],area:[],tank:[],fuel:[]};
   const wc={rh:f(/^weather humidity/i),ws:f(/^weather wind \(/i),wd:f(/^weather wind from/i),tF:f(/^weather air temp/i),msl:f(/^weather sea-level pressure/i)},wv={rh:[],ws:[],wd:[],tF:[],msl:[]},ph=[];
   let oi=f(/boost/i,/trgt|target|set ?p|desired|request|duty|wastegate|solenoid|control/i);if(oi<0)oi=f(/rel.*manifold|manifold.*rel/i,/trgt|target|set ?p|desired/i);
   const bu=/kpa/i.test(H[oi]||'')?1/6.89476:/mbar|hpa/i.test(H[oi]||'')?1/68.9476:/\bbar\b/i.test(H[oi]||'')?14.5038:/inhg/i.test(H[oi]||'')?.491154:1;
@@ -376,9 +373,11 @@ function parse(text){
       wx.ws=Math.hypot(u,w)/n;wx.wd=(Math.atan2(u,w)*180/Math.PI+360)%360}
     if(wx.rh!=null&&!(wx.rh>=0&&wx.rh<=100))wx.rh=null;if(wx.tF!=null&&!(wx.tF>-40&&wx.tF<150))wx.tF=null;if(wx.msl!=null&&!(wx.msl>870&&wx.msl<1090))wx.msl=null}
   const hasB=oi>=0&&bo.some(isFinite);
-    const VR={curb:[500,15000],load:[0,3000],cd:[.1,1.5],area:[.5,8]},veh={};
+    const VR={curb:[500,15000],load:[0,3000],cd:[.1,1.5],area:[.5,8],tank:[1,60],fuel:[0,100]},veh={};
   for(const k in vc){const a=avg(vv[k]);if(a!=null&&a>=VR[k][0]&&a<=VR[k][1])veh[k]=a}
-  return{t,rpm,v,ped:pi>=0?ped:null,boost:hasB?bo:null,n:t.length,amb,baro,wx,veh,info:`Using “${H[ri]}”, “${H[si]}”, ${pi>=0?'“'+H[pi]+'”':'no pedal column (pulls found from RPM and speed only)'}.${hasB?` Boost from “${H[oi]}”.`:''}${an}`}}
+  // Dyno Logger 1.1 and 1.2 wrote Curb Weight already less the missing fuel and no Fuel Tank column: then the level must not come off again
+  const net=veh.curb!=null&&veh.fuel!=null&&veh.tank==null;if(net)delete veh.fuel;
+  return{t,rpm,v,ped:pi>=0?ped:null,boost:hasB?bo:null,n:t.length,amb,baro,wx,veh,net,info:`Using “${H[ri]}”, “${H[si]}”, ${pi>=0?'“'+H[pi]+'”':'no pedal column (pulls found from RPM and speed only)'}.${hasB?` Boost from “${H[oi]}”.`:''}${an}`}}
 
 /* Coast-down: Rolling Resistance from a slow-down with the pedal off and the clutch in. Then nothing but the road and the air acts on the car:
      (m+mw) dv/dt = -( 0.5 rho Cd A (v+wind)|v+wind| + Crr m g + m g sin(grade) )
@@ -488,7 +487,7 @@ function coastFit(sg,X){
   return best}
 
 function analyze(reset){
-  if(!D)return;const p=P();if(reset)gi=null;wxVis();const{t,ped}=D,n=t.length;let v=D.v,rpm=D.rpm;
+  if(!D)return;gearRpm();const p=P();if(reset)gi=null;wxVis();const{t,ped}=D,n=t.length;let v=D.v,rpm=D.rpm;
   if(!D.gpsOnly&&gi){if(p.spd=='cal')v=v.map(x=>x*gi.ratio);else if(p.spd=='gps')v=t.map(x=>gAt(x+gi.off,'v'))}
   if(D.gpsOnly)rpm=v.map(x=>p.rpmpm>0?x/MPH*p.rpmpm:NaN);
   const sp=D.gpsOnly&&!(p.rpmpm>0),X=sp?v.map(x=>x/MPH):rpm;AX=sp?{u:'MPH',bin:2,tick:10,span:15}:{u:'RPM',bin:100,tick:500,span:1000};
@@ -520,7 +519,7 @@ function analyze(reset){
   const kc=corrFactor(p.corr,T,pd,pd+pv),cn=$('#corr').selectedOptions[0].textContent;
   const srcTxt=D.gpsOnly?'GPS only':p.spd=='gps'&&gi?'Cobb log + GPS speed':p.spd=='cal'&&gi?`Cobb log scaled ×${gi.ratio.toFixed(3)} to GPS`:'Cobb log';
   cond=`${srcTxt} · Air ${rho.toFixed(3)} kg/m³ (density altitude ${Math.round(p.da).toLocaleString()} ft, ${Math.round(p.temp)} °F, ${p.humid}% humidity) · ${hwd>=0?'headwind':'tailwind'} ${Math.abs(hwd/MPH).toFixed(1)} MPH · {G} · ${p.corr=='none'?'uncorrected':`${cn} factor ${kc.toFixed(3)} applied`}`;
-  const m=(p.curb+p.load)*LB,mw=36,Ie=.2,lf=p.loss/100;
+  const m=(p.curb-fuelOff(p)+p.load)*LB,mw=36,Ie=.2,lf=p.loss/100;
   coast=null;
   if(!D.gpsOnly&&ped){
     const kap=.5*rho*p.cd*p.area/(m+mw),all=findCoasts(t,v,rpm,ped,kap);let best=null;
@@ -548,7 +547,8 @@ function analyze(reset){
       const va=vv+hwd,Pw=((m+mw)*ac+.5*rho*p.cd*p.area*va*Math.abs(va)+p.crr*m*G+m*G*Math.sin(gat(i)))*vv;
       const Pc=Pw/(1-lf)+ei;
       pts.push({r:X[i],s:t[i],hw:Pw/HP*kc,hp:Pc/HP*kc,tq:Pc/w*LBFT*kc,bp:D.boost?D.boost[i]:NaN})}
-    return{a,b,pts,lo:Math.round(X[a]),hi:Math.round(X[b]),dur:t[b]-t[a],rm:rpm[b]/(vs[b]/MPH),v0:vs[a]/MPH,v1:vs[b]/MPH,gq,gk:m*G*.01/(1-lf)/HP*kc}}).filter(q=>q.pts.length>5);   // gk x speed: crank HP per 1% of grade
+    const rr=[];for(let i=a;i<=b;i++)if(vs[i]>4)rr.push(rpm[i]/(vs[i]/MPH));rr.sort((x,y)=>x-y);
+    return{a,b,pts,rpmpm:rr.length?rr[rr.length>>1]/(gi&&p.spd=='ecu'?gi.ratio:1):NaN,lo:Math.round(X[a]),hi:Math.round(X[b]),dur:t[b]-t[a],rm:rpm[b]/(vs[b]/MPH),v0:vs[a]/MPH,v1:vs[b]/MPH,gq,gk:m*G*.01/(1-lf)/HP*kc}}).filter(q=>q.pts.length>5);   // gk x speed: crank HP per 1% of grade
   if(reset||sel>=pulls.length){sel=0;pulls.forEach((q,i)=>{if(q.hi-q.lo>pulls[sel].hi-pulls[sel].lo)sel=i})}
   if(reset&&GPS&&pulls.length)return fromGPS(1);render()}
 
@@ -591,22 +591,20 @@ function replay(){
     else $('#ro').textContent=HINT};
   grow=0;gAF=requestAnimationFrame(step)}
 
-/* RPM per MPH from the tire and the gearing, for a GPS-only run: RPM = MPH x gear x final drive x 63,360 / (60 pi D), D the tire's
-   diameter in inches from its size (245/40R18: 18 + 2 x 245 x 0.40 / 25.4), or typed straight in inches. It is the size on the
-   sidewall; a loaded tire rolls about 1-3% smaller, so RPM reads that much low (and torque that much high). Not saved with the car:
-   the result is, in RPM per MPH. */
-function tireDia(x){const s=String(x||'').trim().toUpperCase();
-  let m=/(\d{3})\s*\/\s*(\d{2})\s*[A-Z]*\s*R?\s*(\d{2}(?:\.\d)?)/.exec(s);if(m)return+m[3]+2*m[1]*m[2]/100/25.4;   // metric: 245/40R18, P245/40ZR18
-  m=/^(\d{2}(?:\.\d+)?)\s*X\s*\d+(?:\.\d+)?\s*R?\s*\d{2}/.exec(s);if(m)return+m[1];                                   // flotation: 26x10.5R15
-  m=/^(\d{2}(?:\.\d+)?)\s*(?:IN|"|INCH(?:ES)?)?$/.exec(s);return m?+m[1]:NaN}                                               // a diameter in inches
+/* RPM per MPH from the tire and the gearing, the fallback for a run with no RPM (GPS only): RPM = MPH x gear x final drive x 63,360 /
+   (60 pi D), D the tire's diameter in inches from its size (245/40R18: 18 + 2 x 245 x 0.40 / 25.4). The five fields are ordinary Car &
+   Conditions fields, saved with the car. It only fills RPM per MPH when nothing better did: a log with RPM measures it from the pull
+   (tag log), and a value from the garage or typed in wins too. It is the size on the sidewall; a loaded tire rolls about 1-3% smaller,
+   so RPM from it reads that much low (and torque that much high), which is why a measured value beats it. */
+const tireIn=p=>p.tirew>0&&p.tirea>0&&p.wheel>0?p.wheel+2*p.tirew*p.tirea/100/25.4:NaN;
 const rpmPerMph=(D,gear,fin)=>gear*fin*63360/(60*Math.PI*D);
-function useGearing(){const M=$('#gearmsg'),dia=tireDia($('#gtire').value),g=+$('#gratio').value,f=+$('#gfinal').value;
-  if(!(dia>=15&&dia<=45)){M.className='msg err';M.textContent='Type a tire size like 245/40R18, or the diameter in inches.';return}
-  if(!(g>.3&&g<7&&f>1.5&&f<8)){M.className='msg err';M.textContent='Type the gear ratio (about 0.5 to 5) and the final drive (about 2.5 to 5).';return}
-  const r=rpmPerMph(dia,g,f);$('#rpmpm').value=r.toFixed(1);src('rpmpm','typed');
-  try{localStorage.setItem('dyno-gearing',JSON.stringify({t:$('#gtire').value,g:$('#gratio').value,f:$('#gfinal').value}))}catch{/* storage off */}
-  M.className='msg';M.textContent=`A ${dia.toFixed(1)} in tire, ${g} gear and ${f} final drive: ${r.toFixed(1)} RPM per MPH, put in the RPM per MPH field. A loaded tire rolls 1-3% smaller than its size, so if you have an engine log in the same gear, the RPM per MPH it shows is closer.`;
-  if(D)analyze(false)}
+function gearRpm(){const p=P(),dia=tireIn(p),k=srcOf('rpmpm');if(k&&k!='tire')return;
+  if(dia>=15&&dia<=45&&p.gear>.3&&p.gear<7&&p.final>1.5&&p.final<8){$('#rpmpm').value=rpmPerMph(dia,p.gear,p.final).toFixed(1);src('rpmpm','tire')}
+  else if(k=='tire'){$('#rpmpm').value=0;src('rpmpm',null)}}
+// A log with RPM measures RPM per MPH in the shown pull's gear (the median over the pull, on GPS-scaled speed when a track is matched),
+// so the car can keep it for a GPS-only run later. Typed wins.
+function pullRpm(){const q=pulls[sel];if(!D||D.gpsOnly||!q||!isFinite(q.rpmpm)||srcOf('rpmpm')=='typed')return;
+  const x=+q.rpmpm.toFixed(1);if(x>=10&&x<=250){$('#rpmpm').value=x;src('rpmpm','log')}}
 
 // The coast-down line under the log message: what was found, what it was used for, or why not.
 function coastLine(c){
@@ -649,7 +647,7 @@ function gradeLine(q){
   if(g.drift!=null&&Math.abs(g.drift)>=1)e.append(' ',bad(`On this drive the phone's barometer moved with speed: about ${g.drift.toFixed(1)} m from this pull's start speed to its end speed, which would read as ${f(g.drift/g.len*100)}% of grade. Cabin air pressure changes with speed (vents, windows, sunroof), so keep them the same for every run, or check the grade against a flat road.`));
   return e}
 
-function render(){
+function render(){pullRpm();
   const S=$('#pull'),old=$('#nopull'),oc=$('#coastmsg'),og=$('#grademsg');if(old)old.remove();if(oc)oc.remove();if(og)og.remove();$('#spd').disabled=!(D&&!D.gpsOnly&&gi);
   $('#cond').textContent=pulls.length?cond.replace('{G}',gradeTxt(pulls[sel]?pulls[sel].gq:{mean:P().grade}))+(pulls[sel]&&isFinite(pulls[sel].rm)&&!D.gpsOnly?` · this pull is about ${pulls[sel].rm.toFixed(1)} RPM per MPH`:''):'';
   S.innerHTML=pulls.map((q,i)=>`<option value="${i}">Pull ${i+1}: ${q.lo.toLocaleString()}–${q.hi.toLocaleString()} ${AX.u}, ${q.dur.toFixed(1)} s</option>`).join('')||'<option>No pull selected</option>';
@@ -729,10 +727,12 @@ function syncDA(){if(!daAuto)return;const d=calcDA();if(d!=null){$('#da').value=
 
 function load(text,name,fname){   // fname: what Print names its file after, when it is not the name shown in the message
   const M=$('#msg');fresh=true;wxReq++;$('#wxmsg').textContent='';
-  try{D=parse(text);logName=fname||name;M.className='msg';M.textContent=`${name}: ${D.n.toLocaleString()} rows. ${D.info}`;clearSrc();crrAuto=true;if(D.amb!=null){$('#temp').value=D.amb;src('temp','log')}
+  try{const was={fuel:srcOf('fuel'),tank:srcOf('tank')};D=parse(text);logName=fname||name;M.className='msg';M.textContent=`${name}: ${D.n.toLocaleString()} rows. ${D.info}`;clearSrc();
+    for(const k of['fuel','tank'])if(was[k]=='log'&&D.veh[k]==null)$('#'+k).value=FIELDS.find(x=>x[0]==k)[2];   // a level or tank from the last log does not carry over
+    crrAuto=true;if(D.amb!=null){$('#temp').value=D.amb;src('temp','log')}
     // the vehicle profile from the Dyno Logger app, unless the field was typed here
-    const vs=[];for(const[k,x]of Object.entries(D.veh))if(srcOf(k)!='typed'){const dec=k=='cd'?3:k=='area'?2:0;$('#'+k).value=+x.toFixed(dec);src(k,'log');vs.push(fieldLabel(k).firstChild.textContent.replace(/ \(.*/,'')+' '+(+x.toFixed(dec)).toLocaleString())}
-    if(vs.length)M.textContent+=` From the logger app's vehicle profile: ${vs.join(', ')}.`;atm.baro=D.baro||0;atm.wp=0;daAuto=true;syncDA();if(atm.baro)M.textContent+=` Density altitude set to ${$('#da').value} ft from the log's pressure and temperature.`;analyze(true);if(!gi)logWx()}
+    const vs=[];for(const[k,x]of Object.entries(D.veh))if(srcOf(k)!='typed'){const dec=k=='cd'?3:k=='area'?2:k=='tank'||k=='fuel'?1:0;$('#'+k).value=+x.toFixed(dec);src(k,'log');vs.push(fieldLabel(k).firstChild.textContent.replace(/ \(.*/,'')+' '+(+x.toFixed(dec)).toLocaleString())}
+    if(vs.length)M.textContent+=` From the logger app's vehicle profile: ${vs.join(', ')}.`;if(D.net)M.textContent+=' Its Curb Weight already has the missing fuel taken off.';atm.baro=D.baro||0;atm.wp=0;daAuto=true;syncDA();if(atm.baro)M.textContent+=` Density altitude set to ${$('#da').value} ft from the log's pressure and temperature.`;analyze(true);if(!gi)logWx()}
   catch(e){D=null;logName='';pulls=[];M.className='msg err';M.textContent=e.message;render();wxVis()}}
 
 function demo(){
@@ -866,7 +866,7 @@ function fromGPS(init){
   analyze(false)}
 function gpsOnly(){
   atm.baro=0;atm.wp=0;const g=GPS,t0=g[0].t;D={t:g.map(p=>p.t-t0),v:g.map(p=>p.v),rpm:g.map(()=>NaN),ped:null,n:g.length,gpsOnly:true};
-  $('#msg').className='msg';$('#msg').textContent='GPS only: power is plotted against speed. Enter RPM per MPH for your gear (under Car & Conditions, which can work it out from tire size and gearing) to get RPM and torque.';analyze(true)}
+  $('#msg').className='msg';$('#msg').textContent='GPS only: power is plotted against speed. For RPM and torque, give RPM per MPH for your gear, or the tire size and gearing, under Car & Conditions.';analyze(true)}
 const readGPS=f=>f&&f.text().then(tx=>{const M=$('#gmsg');
   try{GPS=parseGPS(tx);gpsName=f.name;fresh=true;M.className='msg';M.textContent=`${f.name}: ${GPS.length} GPS points at about ${Math.round(GPS.hz)} Hz.`;
     if(!D||D.gpsOnly)gpsOnly();else if(pulls.length)fromGPS(1);count('gps-loaded',1)}
@@ -1084,13 +1084,14 @@ const read=f=>f&&f.text().then(tx=>{load(tx,f.name);if(D)count('log-loaded',1)})
 /* Dyno Logger app (iPhone): the app shows a bundled copy of this page in its Dyno tab and hands it a run with
    dynoRun({csv, csvName, gpx, gpxName}), the same as loading the log and then the GPS file here. toApp() sends the
    shown pull's peaks back through the app's "dyno" message handler; a browser has none, so nothing is sent there. */
-window.dynoRun=o=>{if(!o)return false;if(o.app)dynoApp(true);if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
+window.dynoRun=o=>{if(!o)return false;if(o.app)dynoApp(true);if(o.car&&srcOf('fuel')=='typed'){$('#fuel').value=100;src('fuel',null)}   // the fuel level is the run's: a new run from the app starts from full
+  if(o.csv)load(o.csv,o.csvName||'run.csv');carFields(o.car);
   if(o.gpx)readGPS(new File([o.gpx],o.gpxName||'run.gpx',{type:'application/gpx+xml'}));return true};
 // The app's car preset fills only fields nothing better filled (no tag, or an earlier car): the log, the GPS, the weather,
 // a coast-down and typing all win over it. Tagged `car`; a new log clears the tag like the others.
 function carFields(c){if(!c||typeof c!='object')return;let n=0;
   for(const[id]of FIELDS){const x=+c[id];if(!(id in c)||!isFinite(x)||!fieldLabel(id))continue;const k=srcOf(id);if(k&&k!='car')continue;
-    $('#'+id).value=x;src(id,'car');n++}
+    $('#'+id).value=x;src(id,id=='fuel'?'typed':'car');n++}   // fuel: the level typed on the logger's Record screen for this run, not a garage value
   if(n&&D)analyze(false)}
 /* App mode: the app sets window.dynoAppMode before the page runs (or passes app:true to dynoRun) and the page hides
    what only the website needs (html.inapp in the CSS). */
@@ -1135,10 +1136,9 @@ async function showShared(){const m=/^#c=([\w-]+)$/.exec(location.hash);if(!m)re
 fi.onchange=()=>{const f=fi.files[0];fi.value='';read(f)};
 dz.ondragover=e=>{e.preventDefault();dz.classList.add('on')};dz.ondragleave=()=>dz.classList.remove('on');
 dz.ondrop=e=>{e.preventDefault();dz.classList.remove('on');read(e.dataTransfer.files[0])};
-$('#demo').onclick=()=>{demo();count('demo',1)};$('#guse').onclick=useGearing;
-try{const q=JSON.parse(localStorage.getItem('dyno-gearing')||'null');if(q){$('#gtire').value=q.t||'';$('#gratio').value=q.g||'';$('#gfinal').value=q.f||''}}catch{/* storage off */}
+$('#demo').onclick=()=>{demo();count('demo',1)};
 $('#pull').onchange=e=>{sel=+e.target.value;fresh=true;GPS?fromGPS():render()};
-document.querySelectorAll('#fields input,#smooth,#corr,#spd').forEach(el=>el.addEventListener('input',()=>{if(el.id=='head')headSet=true;if(el.id=='da')daAuto=false;else if(el.id=='temp'||el.id=='humid')syncDA();if(el.id=='crr')crrAuto=false;src(el.id,'typed');analyze(false)}));
+document.querySelectorAll('#fields input,#smooth,#corr,#spd').forEach(el=>el.addEventListener('input',()=>{if(el.id=='head')headSet=true;if(el.id=='da')daAuto=false;else if(el.id=='temp'||el.id=='humid')syncDA();if(el.id=='crr')crrAuto=false;src(el.id,'typed');if(/^(tirew|tirea|wheel|gear|final)$/.test(el.id)&&srcOf('rpmpm')=='car')src('rpmpm',null);analyze(false)}));
 addEventListener('resize',draw);
 const RB=(()=>{
   const cv=document.getElementById('car');
@@ -1231,10 +1231,10 @@ for(const [b,p] of [['condtg','condbody'],['howtg','howbody']])$('#'+b).onclick=
    dragon-drive supabase/garage-sync.sql's garage_put, a compare-and-set that never touches drives. Dragon Drive stores the
    fields in metric (CARMAP). Inside the logger app the app syncs the garage itself, so this is hidden there. */
 const ACC={url:'https://wvvqxedrjyqgvjmdzsws.supabase.co',key:'sb_publishable_4vr932RNVitzY40hs4g0nA_xfH_KX2J',K:'dyno-account',C:'dyno-car'};
-const LBKG=.45359237,PLACE='My vehicle',NEWCAR='+new';
-const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1]];
+const LBKG=.45359237,LGAL=3.785411784,PLACE='My vehicle',NEWCAR='+new';
+const CARMAP=[['curb','curbKg',1/LBKG,10],['load','loadKg',1/LBKG,10],['cd','cd',1],['area','areaM2',1],['crr','crr',1],['loss','lossPct',1],['ped','pedPct',1],['rpmpm','rpmPerMph',1],['tank','tankL',1/LGAL,100],['tirew','tireWidthMm',1],['tirea','tireAspectPct',1],['wheel','wheelIn',1],['gear','gearRatio',1],['final','finalDrive',1]];
 // The range Dragon Drive accepts for each stored value (dragon-drive contract/fields.json; tools/contract.py checks both lists).
-const CARRANGE={curbKg:[20,50000],loadKg:[0,5000],cd:[.05,2],areaM2:[.2,20],crr:[.001,.1],lossPct:[0,60],pedPct:[30,100],rpmPerMph:[10,250]};
+const CARRANGE={curbKg:[20,50000],loadKg:[0,5000],cd:[.05,2],areaM2:[.2,20],crr:[.001,.1],lossPct:[0,60],pedPct:[30,100],rpmPerMph:[10,250],tankL:[4,230],tireWidthMm:[100,450],tireAspectPct:[20,100],wheelIn:[10,30],gearRatio:[.3,7],finalDrive:[1.5,8]};
 let acc=null,gar=null;
 try{acc=JSON.parse(localStorage.getItem(ACC.K)||'null')}catch{acc=null}
 const inApp=()=>!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.dyno);
@@ -1274,7 +1274,7 @@ async function loadCars(){try{gar=await readGarage();acShow();if($('#gcar').valu
 // fields filled from the garage are left as the car has them. Reads again and retries if the garage changed elsewhere in between.
 async function saveCar(){const sel=$('#gcar').selectedOptions[0];let n=$('#gcar').value,k='';if(n==NEWCAR)n=$('#carname').value.trim().slice(0,60);else k=sel&&sel.dataset.k||'';
   if(!n){acErr(new Error('Name the car first.'));return}
-  const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value,R=CARRANGE[k];if(srcOf(id)&&srcOf(id)!='car'&&isFinite(v)&&v/f>=R[0]&&v/f<=R[1])vals[k]=v/f}
+  const vals={};for(const[id,k,f]of CARMAP){const v=+$('#'+id).value,R=CARRANGE[k];if(srcOf(id)&&srcOf(id)!='car'&&srcOf(id)!='tire'&&isFinite(v)&&v/f>=R[0]&&v/f<=R[1])vals[k]=v/f}
   if(!Object.keys(vals).length){acErr(new Error('No field has a value of its own yet: load a log or type one first.'));return}
   $('#carsave').disabled=true;
   try{for(let i=0;i<3;i++){const g=await readGarage(),G={...g.garage},vs=[...g.vehicles];

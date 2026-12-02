@@ -205,7 +205,7 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   altitude with `station()` (shared with `applyWx`). Fetch weather again still replaces it with a lookup. `parseGPS()` reads the app's
   `<dl:relalt>` (barometric altitude change, m, any namespace prefix) as `ra`; `elev()` takes the grade from it when every point in the
   window has one (`baro:true`), and `coastFit()` then counts 0.4 m of drift instead of 1.5 m. `functional.py`'s `logger_columns` checks it.
-- **Logger vehicle profile** (logger 1.1). `parse()` also reads `Curb Weight (lbs)` (already less the fuel not in the tank),
+- **Logger vehicle profile** (logger 1.1). `parse()` also reads `Curb Weight (lbs)` (full tank, with `Fuel Tank (gal)` beside it since the tire-and-fuel change; see the fuel bullet),
   `Driver + Cargo (lbs)`, `Drag Coefficient` and `Frontal Area (m2)` into `D.veh` (column means, dropped when out of a believable
   range), and `load()` fills those fields with the `log` tag unless they were typed, and names them in the log message.
   `functional.py`'s `vehicle_profile` checks it.
@@ -215,7 +215,7 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   axis, hp, hpAt, tq, tqAt, whp, boost}` from `render()` (or `{type:'peaks', pulls:0}` with no pull) to
   `window.webkit.messageHandlers.dyno`, which only the app has, so a browser sends nothing. The bundled copy opens from the app,
   not from `dyno.turboloser.co`, so GoatCounter never counts it. `dynoRun()` also takes `car` (the app's garage preset: any of the
-  `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm`): after the log loads, `carFields()` fills only fields with no tag or an
+  `FIELDS` ids, such as `curb load cd area crr loss ped rpmpm tank tirew tirea wheel gear final`, plus `fuel`, the level typed on the app's Record screen for that run, which is tagged `typed` and reset to 100 by the next `dynoRun` with a `car`): after the log loads, `carFields()` fills only fields with no tag or an
   earlier `car` tag, tagged `car`, so the log, GPS, weather, a coast-down and typing all win over the preset; a new log clears the tag
   like the others. `functional.py`'s `app_bridge` checks it.
   **App mode** (logger 1.2 build 6, the owner's request 2026-12-01: the logger's point is to use this dyno easily, while the
@@ -366,15 +366,31 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   speed and the phone reads it as altitude); when k is over 3 standard errors the line says how many metres that is across the pull.
   It only warns, it does not correct: not yet checked on a real drive. `elev(T0,T1,true)` forces GPS `<ele>`. `functional.py`'s
   `grade_profile` checks it on a generated crest (+2% to -2%, which a straight line averages to about 0).
-- **RPM per MPH from tire size and gearing** (`#gearing`, a `<details>` under `.opts`, the owner's request 2026-12-02 for pulls with
-  no OBD data). `tireDia()` reads 245/40R18, P245/40ZR18 95Y, 26x10.5R15 or a diameter in inches; `useGearing()` puts
-  `gear x final x 63360 / (60 pi D)` into RPM per MPH tagged `typed` (so Save to car keeps it), remembers the three inputs in
-  localStorage `dyno-gearing`, and re-runs the analysis. The tire size itself is not a field and is not in the garage contract: only
-  the RPM per MPH it gives is. It is the sidewall size (a loaded tire rolls 1-3% smaller), which the message says. It is outside
-  `#fields` and `.opts`, so Print does not draw it. `functional.py`'s `gearing_helper` checks it.
+- **Tire size and gearing, the fallback for RPM** (the owner's request 2026-12-02: in Car & Conditions, saved with the car, used only
+  when there is no RPM; it replaced a separate `#gearing` helper). Five ordinary `FIELDS`: `tirew` Tire Width (mm), `tirea` Tire Aspect
+  (%), `wheel` Wheel Diameter (in), `gear` Pull Gear Ratio, `final` Final Drive Ratio, blank by default, in `CARMAP` and the Dragon
+  Drive contract (`tireWidthMm tireAspectPct wheelIn gearRatio finalDrive`), so a sidewall size such as 245/40R18 is stored as its three
+  numbers. `gearRpm()` (run at the top of `analyze()`) puts `gear x final x 63360 / (60 pi D)` (`tireIn()`, `rpmPerMph()`) into RPM per
+  MPH with the `tire` tag only when that field has no tag or an earlier `tire` tag, and takes it away (back to 0) when the five are no
+  longer complete. Better sources win, by the owner's rule (always the better or higher-resolution source): a log with RPM measures RPM
+  per MPH for the shown pull (`pullRpm()` from `render()`: the median of RPM over regression speed across the pull, on GPS-scaled speed
+  when a track is matched with Speed Source "as logged"; tag `log`), and a value from the garage (`car`) or typed wins too. Typing in
+  one of the five fields drops a `car` RPM per MPH so the new tire takes over; a typed one is kept. RPM per MPH is still only used for
+  GPS only (no RPM in the data), so a log's numbers never change. Save to car skips RPM per MPH when it is tagged `tire` (the five
+  fields are saved instead). The sidewall size is not the rolling size (a loaded tire is 1-3% smaller), which is why a measured value
+  beats it. `functional.py`'s `tire_fallback` checks it.
+- **Fuel: tank capacity and fuel level** (the owner's decision 2026-12-02: capacity saved with the car, level per run from OBD-II or
+  typed). `tank` Fuel Tank (gal, default 14.5, the Golf R's 55 L; `CARMAP` `tankL` in litres) and `fuel` Fuel Level (%, default 100).
+  Curb Weight is with a full tank (as US specs give it), so `analyze()` uses `curb - fuelOff(p) + load`, `fuelOff` being
+  `(1 - fuel/100) x tank x 6.1 lb` (`FUEL_LB`); 100% takes nothing off, so the defaults and the reference numbers are unchanged.
+  `parse()` reads `Fuel Level (%)` (OBD-II PID 0x2F; the Dyno Logger app writes it, and a Cobb log may have one) and `Fuel Tank
+  (gal)` into `D.veh` like the other car columns, and `load()` fills them tagged `log`. Dyno Logger 1.1 and 1.2 wrote Curb Weight
+  already less the missing fuel and no Fuel Tank column: such a log (`D.net`) leaves Fuel Level alone and the message says so, so the
+  fuel is not taken off twice. A level or tank from the last log goes back to its default when the next log has none. The page does
+  not draw the fuel weight anywhere else. `functional.py`'s `fuel_weight` checks it.
 - **Field source tags.** A small tag at the right of a field's box says where its value came from: `log` (air temperature, density altitude
   from the log's pressure), `gps` (heading, grade, density altitude from GPS altitude), `weather` (humidity, wind, wind direction, and
-  temperature or density altitude when the log lacks them), `coast` (Rolling Resistance) or `typed`. A field with no tag still holds the
+  temperature or density altitude when the log lacks them), `coast` (Rolling Resistance), `car` (the garage), `tire` (RPM per MPH worked out from the tire and gearing, `--dim` like typed) or `typed`. A field with no tag still holds the
   page's default. It is `label.f[data-src]::after` (CSS), so the label's text and markup are unchanged and Print, which reads
   `l.firstChild.textContent` and the input's value, never draws it; set it with `src(id, kind)`, read it with `srcOf(id)`. The listener on
   `#fields input` tags a field `typed`; a new log (`load()`) clears every tag except `typed` and `crr` (analyze decides whether an earlier

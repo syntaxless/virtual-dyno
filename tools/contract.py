@@ -11,7 +11,7 @@ import re
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-LB = {"lb": "1/LBKG", "": "1", "m2": "1", "%": "1", "RPM per MPH": "1"}
+LB = {"lb": "1/LBKG", "gal": "1/LGAL", "": "1", "m2": "1", "%": "1", "mm": "1", "in": "1", "RPM per MPH": "1"}
 
 
 def main() -> int:
