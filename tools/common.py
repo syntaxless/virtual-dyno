@@ -55,5 +55,8 @@ async def open_page(browser, width=1200, height=900, expand=False, reduced_motio
     elif expand:
         raise ValueError("expand requires seed_boot=True")
     await page.goto(URL)
+    # Measure with VT323 in place: on a slower machine (CI) the font can still be loading 300 ms in, and the banner is
+    # then laid out with the fallback font's wider metrics.
+    await page.evaluate("document.fonts.ready.then(() => 0)")
     await page.wait_for_timeout(300)
     return ctx, page, errors

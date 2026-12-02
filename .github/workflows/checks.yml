@@ -35,6 +35,10 @@ jobs:
           python-version: '3.12'
       - run: pip install playwright==1.63.0 pillow
       - run: python -m playwright install --with-deps chromium
+      - name: Keep Open-Meteo out of reach
+        # The checks expect no live weather (they mock Open-Meteo where they need it, as in the sandbox they were
+        # written in). A live answer changes the air density, so the reference numbers and the field tags would move.
+        run: echo "0.0.0.0 api.open-meteo.com archive-api.open-meteo.com geocoding-api.open-meteo.com" | sudo tee -a /etc/hosts
       - name: smoke.py
         if: matrix.suite == 'smoke'
         run: python tools/smoke.py
