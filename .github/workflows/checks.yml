@@ -1,8 +1,8 @@
 name: Checks
 # The page's own browser checks, run on every push and pull request so they no longer depend on someone remembering.
 # smoke.py (layout, themes, Print, web app) and functional.py without DYNO_LOG (the generated-log checks; the owner's
-# log is never in the repo, so its checks and weather.py stay manual), recorder.py (the web logger, record/, with simulated
-# Bluetooth devices and GPS). contract.py checks the garage fields against
+# log is never in the repo, so its checks and weather.py stay manual), recorder.py (the Dyno Logger's web version from
+# syntaxless/virtual-dyno-logger-site, with simulated Bluetooth devices and GPS, handing its run to this page). contract.py checks the garage fields against
 # Dragon Drive's ecosystem contract, and icons.py --check that the committed icons still match the page's palette.
 on:
   push:
@@ -46,9 +46,15 @@ jobs:
       - name: functional.py (generated logs only)
         if: matrix.suite == 'functional'
         run: python tools/functional.py
+      - name: Check out the logger site (the web logger lives there)
+        if: matrix.suite == 'recorder'
+        uses: actions/checkout@v7
+        with:
+          repository: syntaxless/virtual-dyno-logger-site
+          path: logger-site
       - name: recorder.py (web logger with simulated devices)
         if: matrix.suite == 'recorder'
-        run: python tools/recorder.py
+        run: LOGGER_SITE=logger-site python tools/recorder.py
       - name: Icons match the page's palette
         if: matrix.suite == 'icons'
         run: |
