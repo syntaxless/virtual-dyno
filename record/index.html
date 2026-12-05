@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<script>try{let p;try{p=localStorage.getItem("dyno-phosphor")}catch{/* storage unavailable */}document.documentElement.dataset.phosphor=["green","color"].includes(p)?p:"green"}catch{/* no theme */}</script>
+<title>Virtual Dyno Web Logger</title>
+<meta name="description" content="Record a dyno pull in Chrome on Android: a Bluetooth OBD-II adapter, a RaceBox or the phone's GPS, and a GoPro, saved as the CSV and GPX the Virtual Dyno reads.">
+<link rel="canonical" href="https://dyno.turboloser.co/record/">
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+<meta name="theme-color" content="#010503">
+<style>
+@font-face{font-family:"VT323";font-style:normal;font-weight:400;font-display:block;src:url(../fonts/vt323-latin-400-normal.woff2) format("woff2")}
+/* The Virtual Dyno's tokens (index.html), so the logger looks like the dyno in both phosphors. */
+:root{--desk:#010503;--bg:#030f08;--fg:#46f08a;--hi:#d6ffe6;--mut:#37b46c;--dim:#1c7a45;--faint:#0e3d22;--s2:#ffb938;--s3:#59e4ff;--err:#ff6b5e;--ink:#02100a;--rgb:70,240,138;--halo:#08240f;--bezel:#08140d;--mono:"VT323",ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,"DejaVu Sans Mono","Liberation Mono",monospace;color-scheme:dark}
+:root[data-phosphor="color"]{--desk:#001a21;--bg:#002b36;--fg:#268bd2;--hi:#eee8d5;--mut:#93a1a1;--dim:#839496;--faint:#586e75;--s2:#b58900;--s3:#2aa198;--err:#ef5f5c;--ink:#002b36;--rgb:38,139,210;--halo:#073642;--bezel:#073642}
+*{box-sizing:border-box}
+html{background:var(--desk)}
+body{margin:0;min-height:100vh;padding:max(16px,env(safe-area-inset-top)) 16px max(16px,env(safe-area-inset-bottom));background-color:var(--desk);background-image:radial-gradient(1100px 620px at 50% -80px,var(--halo),transparent 70%);color:var(--fg);font:22px/1.2 var(--mono);text-shadow:0 0 5px rgba(var(--rgb),.32)}
+[hidden]{display:none!important}
+.win{position:relative;max-width:900px;margin:0 auto;background:var(--bg);border:2px solid var(--dim);border-radius:12px;overflow:hidden;overflow:clip;box-shadow:0 0 0 7px var(--bezel),0 0 0 9px #000,0 0 70px rgba(var(--rgb),.14),inset 0 0 90px rgba(var(--rgb),.07)}
+.bar{display:flex;flex-wrap:wrap;gap:0 16px;background:var(--fg);color:var(--ink);padding:1px 14px;font-size:21px;letter-spacing:.05em;text-shadow:none}
+.bar a{color:var(--ink)}
+.crt{position:absolute;inset:0;z-index:9;pointer-events:none;background:repeating-linear-gradient(transparent 0 2px,rgba(0,0,0,.17) 2px 3px),radial-gradient(ellipse at 50% 45%,transparent 58%,rgba(0,0,0,.5))}
+@media (prefers-contrast:more){.crt{display:none}}
+.app{display:grid;gap:16px;padding:16px 20px 12px}
+h1{margin:0;font-weight:400;font-size:40px;color:var(--hi)}
+.boot{color:var(--mut)}
+p{margin:0}
+.intro{color:var(--mut);max-width:62ch}
+a{color:var(--fg)}a:hover{background:var(--fg);color:var(--ink);text-decoration:none;text-shadow:none}
+fieldset{margin:0;min-width:0;border:1px solid var(--dim);padding:10px 14px 14px}
+legend{padding:0 8px;color:var(--hi)}
+.hint{margin:0 0 8px;color:var(--mut);font-size:20px}
+.btn{display:inline-block;font:inherit;color:var(--fg);background:none;border:0;padding:2px 4px;margin:2px 0;cursor:pointer;text-decoration:none;text-shadow:inherit}
+.btn::before{content:"[ "}.btn::after{content:" ]"}
+.btn:hover{background:var(--fg);color:var(--ink);text-shadow:none}
+.btn:disabled{color:var(--dim);cursor:default;background:none;text-shadow:none}
+.btn:focus-visible,input:focus-visible{outline:1px dashed var(--hi);outline-offset:3px}
+.caps{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:20px}
+.caps li::before{content:"[ ? ] ";color:var(--dim)}
+.caps li.ok::before{content:"[OK] ";color:var(--fg)}
+.caps li.no::before{content:"[--] ";color:var(--err)}
+.caps li.part::before{content:"[~~] ";color:var(--s2)}
+.caps li span{color:var(--mut)}
+.dev{display:grid;gap:2px;padding:8px 0;border-top:1px dashed var(--faint)}
+.dev:first-of-type{border-top:0;padding-top:0}
+.dev b{font-weight:400;color:var(--hi)}
+.st{color:var(--mut);font-size:20px}
+.st.ok{color:var(--fg)}.st.bad{color:var(--err)}
+.live{color:var(--s2);font-size:20px}
+label.f{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:20px;color:var(--mut)}
+input[type=text]{font:inherit;font-size:22px;color:var(--hi);background:var(--desk);border:1px solid var(--dim);padding:1px 6px;min-width:0;width:16ch}
+.rec{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-top:10px}
+#go{font-size:32px;color:var(--hi)}
+#go.on{color:var(--err)}
+.clock{font-size:32px;color:var(--hi)}
+.stats{color:var(--mut);font-size:20px}
+.msg{margin-top:8px;color:var(--mut);font-size:20px;word-break:break-word}
+.msg:empty{display:none}
+.msg::before{content:"> ";color:var(--dim)}
+.msg.bad,.msg.bad::before{color:var(--err)}
+.steps{margin:0;padding-left:1.4em;color:var(--mut);font-size:20px;display:grid;gap:4px}
+.ios{border-color:var(--s2)}
+.foot{color:var(--mut);font-size:20px}
+.ps1{color:var(--mut)}
+code{font:inherit;color:var(--hi)}
+</style>
+</head>
+<body>
+<div class="win">
+<div class="bar"><a href="../">~/dyno</a><span>web-logger</span></div>
+<main class="app">
+ <div class="boot" aria-hidden="true">trbo@losr:~$ ./web-logger</div>
+ <header>
+  <h1>Web Logger</h1>
+  <p class="intro">Records a pull in Chrome on an Android phone, from a Bluetooth OBD-II adapter, a RaceBox or the phone's own GPS, and starts a GoPro with it. You get the same <code>.csv</code> and <code>.gpx</code> as the Dyno Logger app, ready for the <a href="../">Virtual Dyno</a>. Nothing is uploaded.</p>
+ </header>
+
+ <fieldset class="ios" id="ios" hidden><legend>On an iPhone?</legend>
+  <p class="hint" style="margin:0">iPhone browsers can't use Bluetooth or record with the screen locked. Get <a href="https://apps.apple.com/us/app/virtual-dyno-logger/id6836195189">Virtual Dyno Logger on the App Store</a> instead. It is free and saves the same files.</p>
+ </fieldset>
+
+ <fieldset><legend>This Browser</legend>
+  <ul class="caps" id="caps"></ul>
+ </fieldset>
+
+ <fieldset><legend>Devices</legend>
+  <div class="dev">
+   <b>OBD-II adapter</b>
+   <span class="hint" style="margin:0">ELM327 adapters: OBDLink CX / MX+, Vgate iCar Pro, vLinker, Veepeak. Plug it in and turn the ignition on first.</span>
+   <div><button class="btn" id="obdble" type="button">Connect Bluetooth LE</button> <button class="btn" id="obdspp" type="button">Connect classic Bluetooth</button> <button class="btn" id="obdoff" type="button" hidden>Disconnect</button></div>
+   <span class="st" id="obdst">Not connected. Without one you get a GPS-only run, which the dyno can still work out.</span>
+   <span class="live" id="obdlive"></span>
+  </div>
+  <div class="dev">
+   <b>GPS</b>
+   <span class="hint" style="margin:0">A RaceBox Mini / Mini S / Micro (25 Hz) or a Bluetooth GPS sending NMEA is used when it has a fix; the phone's GPS (about 1 Hz) fills in otherwise.</span>
+   <div><button class="btn" id="gpsble" type="button">Connect RaceBox or Bluetooth GPS</button> <button class="btn" id="gpsoff" type="button" hidden>Disconnect</button> <button class="btn" id="phone" type="button">Use phone GPS</button></div>
+   <span class="st" id="gpsst">Not connected.</span>
+   <span class="st" id="phonest">Phone GPS is off until you allow it.</span>
+  </div>
+  <div class="dev">
+   <b>GoPro</b>
+   <span class="hint" style="margin:0">HERO9 or later. The first time, put it in pairing mode (Preferences, Wireless Connections, Connect Device, GoPro Quik). It starts and stops with the run and gets the phone's clock so the video lines up.</span>
+   <div><button class="btn" id="gopro" type="button">Connect GoPro</button> <button class="btn" id="gpoff" type="button" hidden>Disconnect</button></div>
+   <span class="st" id="gpst">Not connected.</span>
+  </div>
+ </fieldset>
+
+ <fieldset><legend>Run</legend>
+  <label class="f">Vehicle name <input type="text" id="veh" maxlength="40" autocomplete="off" placeholder="GolfR"></label>
+  <div class="rec">
+   <button class="btn" id="go" type="button">Record</button>
+   <span class="clock" id="clock">00:00.0</span>
+   <span class="stats" id="stats"></span>
+  </div>
+  <div class="msg" id="runmsg"></div>
+  <div id="out" hidden style="margin-top:10px">
+   <p class="hint" id="outname"></p>
+   <div><button class="btn" id="todyno" type="button">Open in Virtual Dyno</button> <button class="btn" id="dlcsv" type="button">Save .csv</button> <button class="btn" id="dlgpx" type="button">Save .gpx</button> <button class="btn" id="share" type="button" hidden>Share files</button></div>
+  </div>
+ </fieldset>
+
+ <fieldset><legend>How To Record A Pull</legend>
+  <ol class="steps">
+   <li>Mount the phone, connect your devices above and press Record before you drive off.</li>
+   <li>Keep this page open with the screen on. The logger keeps the screen awake, but if you switch apps or lock the phone, Chrome stops the GPS and soon pauses the page.</li>
+   <li>Floor it in one gear from low RPM to redline on a flat, straight road, then lift and stop.</li>
+   <li>For Rolling Resistance, coast in neutral from about 70 to 30 MPH in the same run.</li>
+   <li>Press Stop, then Open in Virtual Dyno, or save the files to load later.</li>
+  </ol>
+ </fieldset>
+
+ <footer class="foot">An Android stand-in until the Dyno Logger is in the Play Store. On iPhone, use the <a href="https://apps.apple.com/us/app/virtual-dyno-logger/id6836195189">App Store app</a>. Help: <a href="https://dynologger.turboloser.co/support/">support</a>.</footer>
+ <div class="ps1" aria-hidden="true">trbo@losr:~$ _</div>
+</main>
+<div class="crt" aria-hidden="true"></div>
+</div>
+<script>
+'use strict';
+/* Virtual Dyno Web Logger: the Dyno Logger iPhone app's recorder for Chrome on Android, until a Play Store app exists.
+   It writes the same two files (virtual-dyno-logger Core: EngineLog.csv and GPX.document), so the dyno reads them with no
+   settings: a CSV with Cobb Accessport column names and a GPX 1.0 track with <speed> on every point. CSV and GPX stay
+   separate. Devices: ELM327 OBD-II adapters over Web Bluetooth (BLE serial services) or Web Serial (classic Bluetooth
+   RFCOMM, Chrome 137+ on Android), a RaceBox or NMEA GPS over the Nordic UART service, the phone's Geolocation, and a
+   GoPro over Open GoPro BLE. The better source wins: a Bluetooth GPS with a fix replaces the phone's 1 Hz GPS. */
+const $=s=>document.querySelector(s);
+function count(p,ev){if(location.hostname!=='dyno.turboloser.co'||navigator.webdriver)return;
+  try{const q=new URLSearchParams({p,rnd:Math.random().toString(36).slice(2)});
+    if(ev)q.set('e','true');else{q.set('t',document.title);q.set('r',document.referrer);q.set('s',screen.width)}
+    new Image().src='https://dyno.goatcounter.com/count?'+q}catch{/* no count */}}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const fmt=(x,d)=>x.toFixed(d);
+const IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const HAS={ble:!!(navigator.bluetooth&&navigator.bluetooth.requestDevice),serial:!!(navigator.serial&&navigator.serial.requestPort),
+  geo:!!navigator.geolocation,wake:!!(navigator.wakeLock&&navigator.wakeLock.request),share:!!(navigator.canShare&&navigator.share)};
+
+/* ---------- What this browser can do ---------- */
+function caps(){
+  const li=(k,t,d)=>`<li class="${k}">${t} <span>${d}</span></li>`;
+  $('#caps').innerHTML=[
+    li(HAS.ble?'ok':'no','Bluetooth LE',HAS.ble?'OBD-II adapters, RaceBox, NMEA GPS and GoPro.':'Not in this browser. Use Chrome on Android (or Chrome or Edge on a computer).'),
+    li(HAS.serial?'ok':'part','Classic Bluetooth',HAS.serial?'Classic (non-LE) OBD-II adapters, paired in Android settings first.':'Needs Chrome 137 or later on Android. Bluetooth LE adapters work without it.'),
+    li(HAS.geo?'ok':'no','Phone GPS',HAS.geo?'About 1 Hz, only while this page is on screen.':'Not available.'),
+    li(HAS.wake?'ok':'part','Keep screen on',HAS.wake?'The screen stays on while recording.':'Not available: set a long screen timeout so the phone does not lock mid-run.'),
+    li('part','Barometer','Web pages cannot read it. The dyno uses the car\'s pressure sensor, or the weather and GPS altitude.'),
+    li('part','Locked screen','A web page cannot record with the phone locked or with another app in front. Keep this page open.'),
+  ].join('');
+  if(IOS)$('#ios').hidden=false;
+  $('#obdble').disabled=$('#gpsble').disabled=$('#gopro').disabled=!HAS.ble;
+  $('#obdspp').disabled=!HAS.serial;$('#phone').disabled=!HAS.geo}
+
+/* ---------- ELM327 (virtual-dyno-logger Core/ELM327.swift) ---------- */
+const PID={map:0x0B,rpm:0x0C,kmh:0x0D,thr:0x11,fuel:0x2F,baro:0x33,amb:0x46,ped:0x49};
+const PIDLEN={0x0C:2};
+function decode(p,b){const a=b[0];
+  if(p===0x0C)return(a*256+b[1])/4;
+  if(p===0x0D||p===0x0B||p===0x33)return a;
+  if(p===0x11||p===0x49||p===0x2F)return a*100/255;
+  if(p===0x46)return a-40;return NaN}
+const KNOWN=new Set(Object.values(PID));
+const ELM={setup:['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT2','ATSP0'],
+  request:ps=>'01'+ps.slice(0,6).map(p=>p.toString(16).toUpperCase().padStart(2,'0')).join(''),
+  isError:r=>['NO DATA','?','ERROR','UNABLE TO CONNECT','STOPPED','CAN ERROR','BUS ERROR'].some(e=>r.toUpperCase().includes(e)),
+  hex(s){if(s.length%2||!/^[0-9A-F]*$/.test(s))return[];const o=[];for(let i=0;i<s.length;i+=2)o.push(parseInt(s.slice(i,i+2),16));return o},
+  messages(r){const out=[];let multi=[],len=null;
+    for(const raw of r.split(/[\r\n]+/)){const l=raw.replace(/[ >]/g,'').toUpperCase();
+      if(!l||l.startsWith('SEARCHING')||l.startsWith('BUSINIT'))continue;
+      if(l.length===3&&/^[0-9A-F]{3}$/.test(l)){if(multi.length)out.push(multi);multi=[];len=parseInt(l,16)}
+      else if(l[1]===':')multi.push(...ELM.hex(l.slice(2)));
+      else{const b=ELM.hex(l);if(b.length)out.push(b)}}
+    if(multi.length){if(len!=null&&multi.length>len)multi=multi.slice(0,len);out.push(multi)}
+    return out},
+  parse(r){const v={};
+    for(const m of ELM.messages(r)){if(m[0]!==0x41)continue;let i=1;
+      while(i<m.length&&KNOWN.has(m[i])){const p=m[i],n=PIDLEN[p]||1;if(i+n>=m.length)break;
+        if(!(p in v))v[p]=decode(p,m.slice(i+1,i+1+n));i+=1+n}}
+    return v},
+  supported(r){const s=new Set();
+    for(const m of ELM.messages(r)){if(m.length<6||m[0]!==0x41)continue;
+      for(let b=0;b<4;b++)for(let bit=0;bit<8;bit++)if(m[2+b]&(0x80>>bit))s.add(m[1]+b*8+bit+1)}
+    return s}};
+
+/* Transports give the adapter's text a byte at a time; send() waits for the ">" prompt. */
+const OBD_SERVICES=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2'];
+const SPP='00001101-0000-1000-8000-00805f9b34fb';
+const obd={tx:null,close:null,rx:'',pend:null,run:0,status:'off',latest:{},rate:0,pedal:'pedal',onReading:null,name:''};
+function obdData(text){obd.rx+=text;const i=obd.rx.indexOf('>');if(i<0)return;
+  const reply=obd.rx.slice(0,i);obd.rx=obd.rx.slice(i+1);const p=obd.pend;if(p){obd.pend=null;clearTimeout(p.t);p.ok(reply)}}
+function obdSend(cmd,timeout){
+  if(!obd.tx)return Promise.reject(new Error('closed'));
+  if(obd.pend){obd.pend.no(new Error('superseded'));obd.pend=null}
+  obd.rx='';
+  return new Promise((ok,no)=>{const t=setTimeout(()=>{if(obd.pend&&obd.pend.t===t){obd.pend=null;no(new Error('timeout'))}},timeout*1000);
+    obd.pend={ok,no,t};obd.tx(cmd+'\r').catch(e=>{if(obd.pend&&obd.pend.t===t){obd.pend=null;clearTimeout(t);no(e)}})})}
+const dec=new TextDecoder();
+async function bleOBD(){
+  let dev;try{dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:OBD_SERVICES})}catch(e){return obdState('off',e.name==='NotFoundError'?'No adapter chosen.':e.message)}
+  obdState('connecting','Connecting to '+(dev.name||'the adapter')+'...');
+  try{const g=await dev.gatt.connect();const svcs=await g.getPrimaryServices();
+    const std=new Set(['00001800','00001801','0000180a','0000180f']);
+    const vend=svcs.filter(s=>!std.has(s.uuid.slice(0,8)));
+    const known=s=>OBD_SERVICES.some(k=>typeof k=='number'?s.uuid.startsWith('0000'+k.toString(16).padStart(4,'0')):s.uuid===k);
+    let w=null,n=null;
+    for(const s of[...vend.filter(known),...vend.filter(s=>!known(s))]){const cs=await s.getCharacteristics();
+      const nn=cs.find(c=>c.properties.notify||c.properties.indicate),ww=cs.find(c=>c.properties.write||c.properties.writeWithoutResponse);
+      if(nn&&ww){n=nn;w=ww;break}}
+    if(!n)throw new Error('This device has no serial port an OBD-II app can use.');
+    n.addEventListener('characteristicvaluechanged',e=>obdData(dec.decode(e.target.value)));
+    await n.startNotifications();
+    const fast=w.properties.writeWithoutResponse;
+    obd.tx=async s=>{const b=new TextEncoder().encode(s);for(let i=0;i<b.length;i+=20){const c=b.slice(i,i+20);await(fast?w.writeValueWithoutResponse(c):w.writeValueWithResponse(c))}};
+    obd.close=()=>{try{dev.gatt.disconnect()}catch{/* gone */}};
+    dev.addEventListener('gattserverdisconnected',()=>{if(obd.close)obdLost('The adapter disconnected.')});
+    obd.name=dev.name||'OBD-II adapter';obdPoll()}
+  catch(e){obdLost(e.message)}}
+async function sppOBD(){
+  let port;try{port=await navigator.serial.requestPort({allowedBluetoothServiceClassIds:[SPP],filters:[{bluetoothServiceClassId:SPP}]})}catch(e){return obdState('off',e.name==='NotFoundError'?'No adapter chosen. Pair it in Android\'s Bluetooth settings first.':e.message)}
+  obdState('connecting','Connecting...');
+  try{await port.open({baudRate:38400});const wr=port.writable.getWriter(),rd=port.readable.getReader();
+    obd.tx=s=>wr.write(new TextEncoder().encode(s));
+    obd.close=()=>{try{rd.cancel()}catch{/* closed */}try{wr.releaseLock()}catch{/* closed */}port.close().catch(()=>{})};
+    (async()=>{try{for(;;){const{value,done}=await rd.read();if(done)break;obdData(dec.decode(value))}}catch{/* closed */}
+      try{rd.releaseLock()}catch{/* closed */}if(obd.close)obdLost('The adapter disconnected.')})();
+    obd.name='Classic Bluetooth adapter';obdPoll()}
+  catch(e){obdLost(e.message)}}
+function obdOff(){const c=obd.close;obd.close=null;obd.tx=null;obd.run++;if(c)c();obd.latest={};obd.rate=0;obdState('off','Not connected.')}
+function obdLost(why){const c=obd.close;obd.close=null;obd.tx=null;obd.run++;if(c)c();obd.rate=0;obdState('bad',why)}
+function obdState(k,t){obd.status=k;$('#obdst').textContent=t;$('#obdst').className='st'+(k=='stream'?' ok':k=='bad'?' bad':'');
+  const on=k=='connecting'||k=='init'||k=='stream';$('#obdoff').hidden=!on;$('#obdble').hidden=$('#obdspp').hidden=on;if(!on)$('#obdlive').textContent=''}
+/* The iPhone app's poll loop (OBDLink.swift): set up, find the car's PIDs, then RPM, speed, pedal and MAP as fast as the
+   car answers, with barometric pressure, ambient temperature and fuel level every 30 polls. */
+async function obdPoll(){
+  const run=++obd.run;const alive=()=>run===obd.run;
+  obdState('init','Setting up '+obd.name+' (finding the car\'s protocol can take 10 s)...');
+  try{
+    for(const c of ELM.setup){await obdSend(c,c==='ATZ'?3:1.5);if(!alive())return}
+    let sup=new Set();
+    for(const q of['0100','0120','0140']){try{const r=await obdSend(q,10);if(!ELM.isError(r))for(const p of ELM.supported(r))sup.add(p)}catch{/* not answered */}if(!alive())return}
+    if(sup.size&&!sup.has(PID.rpm))return obdLost('The car does not report RPM over OBD-II.');
+    const has=p=>!sup.size||sup.has(p);
+    obd.pedal=sup.has(PID.ped)?'pedal':'throttle';
+    const fast=[PID.rpm,PID.kmh,obd.pedal=='pedal'?PID.ped:PID.thr];if(has(PID.map))fast.push(PID.map);
+    const slow=[PID.baro,PID.amb,PID.fuel].filter(p=>sup.has(p));
+    const multi=Object.keys(ELM.parse(await obdSend(ELM.request(fast),2))).length===fast.length;
+    obdState('stream',obd.name+': streaming.');
+    let cycle=0,fails=0;const win=[];
+    while(alive()){const sent=performance.now();let v={};
+      try{
+        if(multi)v=ELM.parse(await obdSend(ELM.request(fast),1));
+        else for(const p of fast)v={...ELM.parse(await obdSend(ELM.request([p]),1)),...v};
+        if(cycle%30===0)for(const p of slow)v={...ELM.parse(await obdSend(ELM.request([p]),1)),...v};
+        fails=0}
+      catch(e){if(!alive())return;if(++fails>=10)return obdLost('The adapter stopped answering.');continue}
+      if(!alive())return;
+      const now=performance.now();
+      Object.assign(obd.latest,v);win.push(now);while(win.length&&now-win[0]>2000)win.shift();obd.rate=win.length/2;
+      // Timed at the middle of the round trip, the closest guess to when the ECU sampled it.
+      if(obd.onReading)obd.onReading(clockAt(sent+(now-sent)/2),v);
+      cycle++;showOBD()}
+  }catch(e){if(alive())obdLost('Setup failed: '+e.message)}}
+function showOBD(){const l=obd.latest,f=(p,d)=>p in l?fmt(l[p],d):'-';
+  $('#obdlive').textContent=`${f(PID.rpm,0)} RPM  ${PID.kmh in l?fmt(l[PID.kmh]*.621371,0):'-'} MPH  ${obd.pedal} ${f(obd.pedal=='pedal'?PID.ped:PID.thr,0)}%${PID.map in l?'  MAP '+f(PID.map,0)+' kPa':''}  ${fmt(obd.rate,1)}/s`}
+
+/* Wall-clock time from performance.now(), so rows keep sub-millisecond order even if the clock is adjusted mid-run. */
+const T0=Date.now()-performance.now();
+const clockAt=p=>T0+p;
+
+/* ---------- GPS: RaceBox and NMEA (turboloser-kit RaceBox.swift, NMEA.swift) ---------- */
+const UART='6e400001-b5a3-f393-e0a9-e50e24dcca9e',UART_TX='6e400003-b5a3-f393-e0a9-e50e24dcca9e';
+function raceBox(){let buf=[];
+  return bytes=>{buf.push(...bytes);const out=[];
+    for(;;){const s=buf.indexOf(0xB5);if(s<0){buf=[];break}if(s>0)buf.splice(0,s);if(buf.length<8)break;
+      if(buf[1]!==0x62){buf.shift();continue}const len=buf[4]|buf[5]<<8;if(len>512){buf.shift();continue}if(buf.length<8+len)break;
+      const pk=buf.splice(0,8+len);let a=0,b=0;for(let i=2;i<pk.length-2;i++){a=(a+pk[i])&255;b=(b+a)&255}
+      if(a===pk[pk.length-2]&&b===pk[pk.length-1]&&pk[2]===0xFF&&pk[3]===0x01&&len===80){const f=rbDecode(pk.slice(6,86));if(f)out.push(f)}}
+    return out}}
+function rbDecode(p){const dv=new DataView(Uint8Array.from(p).buffer);
+  const fix=p[20];if(fix<2||!(p[21]&1))return null;const y=dv.getUint16(4,true);if(y<2020)return null;
+  const t=Date.UTC(y,p[6]-1,p[7],p[8],p[9],p[10])+dv.getInt32(16,true)/1e6;
+  return{t,lat:dv.getInt32(28,true)/1e7,lon:dv.getInt32(24,true)/1e7,alt:fix===3?dv.getInt32(36,true)/1000:null,
+    spd:Math.max(0,dv.getInt32(48,true)/1000),crs:dv.getInt32(52,true)/1e5,sat:p[23],hdop:dv.getUint16(64,true)/100}}
+function nmea(){let buf='',gga=null;
+  const coord=(v,h)=>{const x=parseFloat(v);if(!isFinite(x))return null;const d=Math.trunc(x/100),r=d+(x-d*100)/60;return h=='S'||h=='W'?-r:r};
+  const fields=l=>{l=l.trim();const st=l.lastIndexOf('*');if(l[0]!=='$'||st<0)return null;const body=l.slice(1,st);let x=0;for(const c of body)x^=c.charCodeAt(0);
+    return parseInt(l.slice(st+1,st+3),16)===x?body.split(','):null};
+  return bytes=>{buf+=dec.decode(bytes);const out=[];let i;
+    while((i=buf.search(/[\r\n]/))>=0){const f=fields(buf.slice(0,i));buf=buf.slice(i+1);if(!f)continue;const ty=f[0].slice(-3);
+      if(ty==='GGA'&&f.length>9){gga={tm:f[1],alt:parseFloat(f[9]),sat:parseInt(f[7]),hdop:parseFloat(f[8])};continue}
+      if(ty!=='RMC'||f.length<=9||f[2]!=='A')continue;const lat=coord(f[3],f[4]),lon=coord(f[5],f[6]),tm=f[1],d=f[9];
+      if(lat==null||lon==null||tm.length<6||d.length!==6)continue;
+      const t=Date.UTC(2000+ +d.slice(4),+d.slice(2,4)-1,+d.slice(0,2),+tm.slice(0,2),+tm.slice(2,4))+parseFloat(tm.slice(4))*1000;
+      const p={t,lat,lon,spd:isFinite(+f[7])&&f[7]!==''?+f[7]*1852/3600:null,crs:f[8]!==''&&isFinite(+f[8])?+f[8]:null,alt:null};
+      if(gga&&gga.tm===tm){p.alt=isFinite(gga.alt)?gga.alt:null;p.sat=gga.sat;p.hdop=gga.hdop}out.push(p)}
+    if(buf.length>4096)buf='';return out}}
+const gps={dev:null,last:0,rate:0,win:[],onFix:null};
+async function bleGPS(){
+  let dev;try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[UART]},{namePrefix:'RaceBox'}],optionalServices:[UART]})}catch(e){return gpsSt(e.name==='NotFoundError'?'No GPS chosen.':e.message,'bad')}
+  gpsSt('Connecting to '+(dev.name||'the GPS')+'...');
+  try{const g=await dev.gatt.connect(),s=await g.getPrimaryService(UART),c=await s.getCharacteristic(UART_TX);
+    const rb=/^racebox/i.test(dev.name||''),feed=rb?raceBox():nmea();
+    c.addEventListener('characteristicvaluechanged',e=>{const v=e.target.value;for(const f of feed(new Uint8Array(v.buffer,v.byteOffset,v.byteLength)))gotFix(f,'ext')});
+    await c.startNotifications();gps.dev=dev;
+    dev.addEventListener('gattserverdisconnected',()=>{if(gps.dev===dev){gps.dev=null;gpsSt('The GPS disconnected.','bad');$('#gpsoff').hidden=true;$('#gpsble').hidden=false}});
+    gpsSt((dev.name||'GPS')+': connected, waiting for a fix.');$('#gpsoff').hidden=false;$('#gpsble').hidden=true}
+  catch(e){gpsSt(e.message,'bad')}}
+function gpsSt(t,k){$('#gpsst').textContent=t;$('#gpsst').className='st'+(k?' '+k:'')}
+let phoneWatch=null,phoneLast=0;
+function phoneGPS(){if(phoneWatch!=null)return;
+  $('#phonest').textContent='Asking for location...';
+  phoneWatch=navigator.geolocation.watchPosition(p=>{const c=p.coords;phoneLast=Date.now();
+      $('#phonest').textContent=`Phone GPS: fix, +-${Math.round(c.accuracy)} m.`;$('#phonest').className='st ok';
+      gotFix({t:p.timestamp,lat:c.latitude,lon:c.longitude,alt:c.altitude,spd:c.speed,crs:c.heading,acc:c.accuracy},'phone')},
+    e=>{$('#phonest').textContent=e.code===1?'Location is blocked. Allow it for this site in Chrome (the icon left of the address).':'Phone GPS: '+e.message;$('#phonest').className='st bad';
+      if(e.code===1){navigator.geolocation.clearWatch(phoneWatch);phoneWatch=null}},
+    {enableHighAccuracy:true,maximumAge:0,timeout:30000});
+  $('#phone').hidden=true}
+// The better source wins: phone fixes are dropped while a Bluetooth GPS has given a fix in the last 2 s.
+let extLast=0;
+function gotFix(f,from){const now=Date.now();
+  if(from==='ext'){extLast=now;gps.win.push(now);while(gps.win.length&&now-gps.win[0]>2000)gps.win.shift();
+    if(now-gps.last>500){gps.last=now;gpsSt(`${gps.dev?gps.dev.name||'GPS':'GPS'}: fix, ${gps.win.length/2} Hz${f.sat?', '+f.sat+' satellites':''}.`,'ok')}}
+  else if(now-extLast<2000)return;
+  if(gps.onFix)gps.onFix(f)}
+
+/* ---------- GoPro (Open GoPro BLE, turboloser-kit GoProProtocol.swift) ---------- */
+const GP=s=>`b5f9${s}-aa8d-11e3-9046-0002a5d5c51b`;
+const gp={dev:null,cmd:null,set:null,ka:null,rec:false};
+async function goPro(){
+  let dev;try{dev=await navigator.bluetooth.requestDevice({filters:[{services:[0xfea6]}],optionalServices:[0xfea6]})}catch(e){return gpSt(e.name==='NotFoundError'?'No camera chosen.':e.message,'bad')}
+  gpSt('Connecting to '+(dev.name||'the GoPro')+'...');
+  try{const g=await dev.gatt.connect(),s=await g.getPrimaryService(0xfea6);
+    // The answers are encrypted, so subscribing is what makes Android pair with the camera the first time.
+    for(const u of['0073','0075','0077']){const c=await s.getCharacteristic(GP(u));await c.startNotifications()}
+    gp.cmd=await s.getCharacteristic(GP('0072'));gp.set=await s.getCharacteristic(GP('0074'));gp.dev=dev;
+    await gpWrite(gp.cmd,[0x01,0x50]);   // third-party client
+    await gpClock();
+    clearInterval(gp.ka);gp.ka=setInterval(()=>gpWrite(gp.set,[0x03,0x5B,0x01,0x42]).catch(()=>{}),3000);   // keep-alive
+    dev.addEventListener('gattserverdisconnected',()=>{if(gp.dev===dev){gp.dev=null;clearInterval(gp.ka);gpSt('The GoPro disconnected.','bad');$('#gpoff').hidden=true;$('#gopro').hidden=false}});
+    gpSt((dev.name||'GoPro')+': connected, clock set. It records with the run.','ok');$('#gpoff').hidden=false;$('#gopro').hidden=true}
+  catch(e){gpSt('GoPro: '+e.message,'bad')}}
+const gpWrite=(c,b)=>c.writeValueWithResponse(Uint8Array.from(b));
+async function gpClock(){const d=new Date(),y=d.getFullYear(),dt=[y>>8,y&255,d.getMonth()+1,d.getDate(),d.getHours(),d.getMinutes(),d.getSeconds()];
+  const tz=(-d.getTimezoneOffset())&0xFFFF,jan=new Date(y,0,1).getTimezoneOffset(),jul=new Date(y,6,1).getTimezoneOffset(),dst=d.getTimezoneOffset()<Math.max(jan,jul)?1:0;
+  await gpWrite(gp.cmd,[0x09,0x0D,0x07,...dt]);
+  try{await gpWrite(gp.cmd,[0x0C,0x0F,0x0A,...dt,tz>>8,tz&255,dst])}catch{/* older firmware */}}
+async function gpShutter(on){if(!gp.dev||!gp.cmd)return;try{if(on)await gpClock();await gpWrite(gp.cmd,[0x03,0x01,0x01,on?1:0]);gp.rec=on}catch(e){gpSt('GoPro: '+e.message,'bad')}}
+function gpSt(t,k){$('#gpst').textContent=t;$('#gpst').className='st'+(k?' '+k:'')}
+
+/* ---------- The run ---------- */
+let run=null,last=null,wake=null,tick=null;
+function startRun(){
+  const name=($('#veh').value.trim()||'Vehicle').replace(/[^A-Za-z0-9_-]+/g,'');try{localStorage.setItem('dyno-rec-veh',$('#veh').value.trim())}catch{/* no storage */}
+  run={name:name||'Vehicle',start:Date.now(),rows:[],pts:[],hidden:0,hiddenAt:null,
+    seed:Object.fromEntries([PID.baro,PID.amb,PID.fuel].filter(p=>p in obd.latest).map(p=>[p,obd.latest[p]]))};   // slow values read before Record
+  obd.onReading=(t,v)=>{if(run&&t>=run.start)run.rows.push({t:t-run.start,v,pedal:obd.pedal})};
+  gps.onFix=f=>{if(!run)return;const l=run.pts[run.pts.length-1];if(!l||f.t>l.t)run.pts.push(f)};
+  if(HAS.geo&&phoneWatch==null)phoneGPS();
+  gpShutter(true);keepAwake();
+  $('#go').textContent='Stop';$('#go').classList.add('on');$('#out').hidden=true;say('Recording. Keep this page open with the screen on.');
+  tick=setInterval(showRun,100);count('rec-start',1)}
+function stopRun(){if(!run)return;const r=run;run=null;clearInterval(tick);gpShutter(false);
+  if(wake){wake.release().catch(()=>{});wake=null}
+  $('#go').textContent='Record';$('#go').classList.remove('on');showRun(r);
+  last=build(r);saveLast(last);showOut(last);count('rec-stop',1)}
+function showRun(r=run){if(!r)return;const s=(Date.now()-r.start)/1000;
+  $('#clock').textContent=`${String(Math.floor(s/60)).padStart(2,'0')}:${fmt(s%60,1).padStart(4,'0')}`;
+  $('#stats').textContent=`${r.rows.length} engine rows, ${r.pts.length} GPS points`}
+async function keepAwake(){if(!HAS.wake)return;try{wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>{wake=null})}catch{/* refused: battery saver */}}
+document.addEventListener('visibilitychange',()=>{if(!run)return;
+  if(document.hidden)run.hiddenAt=Date.now();
+  else{if(run.hiddenAt){const gone=(Date.now()-run.hiddenAt)/1000;run.hidden+=gone;run.hiddenAt=null;
+      say(`The page was in the background for ${fmt(gone,0)} s, so that part of the run may be missing. Keep it on screen.`,true)}
+    if(!wake)keepAwake()}});
+function say(t,bad){$('#runmsg').textContent=t;$('#runmsg').className='msg'+(bad?' bad':'')}
+
+/* The CSV, as EngineLog.csv in the app writes it: Time (msec) strictly increasing, RPM, speed in km/h (OBD-II's own
+   resolution), the pedal rescaled so a floored pedal reads 100, then ambient temperature, the car's barometric pressure,
+   boost as MAP less baro (gauge) and fuel level. Slow values are carried forward. */
+function pedalScale(vals){const v=vals.filter(isFinite).sort((a,b)=>a-b);if(v.length<10)return[0,100];
+  const lo=v[Math.floor((v.length-1)*.02)],hi=v[Math.floor((v.length-1)*.995)];return hi-lo<25?[0,100]:[lo,hi]}
+const KPA_PSI=1/6.89476;
+function csv(rows,seed={}){
+  rows=rows.filter(r=>PID.rpm in r.v&&PID.kmh in r.v);if(!rows.length)return null;
+  const pk=rows[rows.length-1].pedal=='pedal'?PID.ped:PID.thr;
+  const any=p=>p in seed||rows.some(r=>p in r.v);const hasPed=any(pk),hasMap=any(PID.map),hasBaro=any(PID.baro),hasAmb=any(PID.amb),hasFuel=any(PID.fuel);
+  const[lo,hi]=pedalScale(rows.map(r=>r.v[pk]).filter(x=>x!=null));
+  const h=['Time (msec)','Engine Speed (RPM)','Vehicle Speed (km/h)'];
+  if(hasPed)h.push(pk===PID.ped?'Accel. Pedal Position (%)':'Throttle Position (%)');
+  if(hasAmb)h.push('Ambient Air Temp (F)');if(hasBaro)h.push('Ambient Pressure (psi)');if(hasMap)h.push('Boost Press. (psi)');if(hasFuel)h.push('Fuel Level (%)');
+  const out=[h.join(',')];let lastMs=-Infinity,baro=seed[PID.baro]??null,amb=seed[PID.amb]??null,fuel=seed[PID.fuel]??null;
+  for(const r of rows){const v=r.v;if(PID.baro in v)baro=v[PID.baro];if(PID.amb in v)amb=v[PID.amb];if(PID.fuel in v)fuel=v[PID.fuel];
+    const ms=Math.round(r.t);if(ms<=lastMs)continue;lastMs=ms;
+    const row=[ms,Math.round(v[PID.rpm]),Math.round(v[PID.kmh])];
+    if(hasPed)row.push(pk in v?fmt(Math.min(100,Math.max(0,(v[pk]-lo)/(hi-lo)*100)),1):'');
+    if(hasAmb)row.push(amb==null?'':fmt(amb*9/5+32,1));
+    if(hasBaro)row.push(baro==null?'':fmt(baro*KPA_PSI,2));
+    if(hasMap)row.push(PID.map in v?fmt((v[PID.map]-(baro??101.325))*KPA_PSI,1):'');
+    if(hasFuel)row.push(fuel==null?'':fmt(fuel,1));
+    out.push(row.join(','))}
+  return out.join('\n')+'\n'}
+/* The GPX, as GPX.document in the app writes it: GPX 1.0 (so <speed> in m/s and <course> are allowed in a trkpt), UTC
+   times with milliseconds, strictly increasing. */
+const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+function gpx(pts,name){if(!pts.length)return null;
+  let o=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.0" creator="Virtual Dyno Web Logger" xmlns="http://www.topografix.com/GPX/1/0">\n<trk><name>${esc(name)}</name><trkseg>\n`;
+  for(const p of pts){if(!isFinite(p.lat)||!isFinite(p.lon))continue;
+    o+=`<trkpt lat="${fmt(p.lat,7)}" lon="${fmt(p.lon,7)}">`;
+    if(p.alt!=null&&isFinite(p.alt))o+=`<ele>${fmt(p.alt,2)}</ele>`;
+    o+=`<time>${new Date(Math.round(p.t)).toISOString()}</time>`;
+    if(p.crs!=null&&isFinite(p.crs)&&p.crs>=0)o+=`<course>${fmt(p.crs,1)}</course>`;
+    if(p.spd!=null&&isFinite(p.spd)&&p.spd>=0)o+=`<speed>${fmt(p.spd,3)}</speed>`;
+    if(p.sat!=null&&isFinite(p.sat))o+=`<sat>${p.sat}</sat>`;
+    if(p.hdop!=null&&isFinite(p.hdop))o+=`<hdop>${fmt(p.hdop,2)}</hdop>`;
+    o+='</trkpt>\n'}
+  return o+'</trkseg></trk>\n</gpx>\n'}
+function build(r){const d=new Date(r.start),z=n=>String(n).padStart(2,'0');
+  const base=`${r.name}_${d.getFullYear()}-${z(d.getMonth()+1)}-${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;
+  return{base,csv:csv(r.rows,r.seed),gpx:gpx(r.pts,base),rows:r.rows.length,pts:r.pts.length,hidden:r.hidden,secs:(Date.now()-r.start)/1000}}
+function saveLast(o){try{localStorage.setItem('dyno-rec-last',JSON.stringify({base:o.base,csv:o.csv,gpx:o.gpx,rows:o.rows,pts:o.pts}))}catch{/* too big for storage: the files can still be saved now */}}
+function showOut(o,old){
+  if(!o.csv&&!o.gpx){$('#out').hidden=true;say('Nothing was recorded: no engine rows with RPM and speed, and no GPS fixes.',true);return}
+  $('#out').hidden=false;
+  $('#outname').textContent=`${old?'Last run: ':''}${o.base}: ${o.csv?'engine log':'no engine log'}, ${o.gpx?'GPS track':'no GPS track'}.`;
+  $('#dlcsv').hidden=!o.csv;$('#dlgpx').hidden=!o.gpx;
+  $('#share').hidden=!HAS.share||!navigator.canShare({files:files(o)});
+  if(!old)say(`Saved ${o.base}${o.hidden?`, with ${fmt(o.hidden,0)} s in the background that may be missing`:''}.`+(o.csv?'':' No OBD-II data, so the dyno works from GPS only.'),!!o.hidden)}
+function files(o){const f=[];if(o.csv)f.push(new File([o.csv],o.base+'.csv',{type:'text/csv'}));if(o.gpx)f.push(new File([o.gpx],o.base+'.gpx',{type:'application/gpx+xml'}));return f}
+function save(text,name,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+/* Same site, so the run goes to the dyno through sessionStorage: index.html picks up "dyno-handoff" and calls dynoRun(),
+   as the iPhone app does with its bundled copy. */
+function toDyno(){if(!last)return;
+  try{sessionStorage.setItem('dyno-handoff',JSON.stringify({csv:last.csv||'',csvName:last.base+'.csv',gpx:last.gpx||'',gpxName:last.base+'.gpx'}))}
+  catch{say('This run is too big to hand over directly. Save the files and load them in the dyno.',true);return}
+  location.href='../'}
+
+$('#obdble').onclick=bleOBD;$('#obdspp').onclick=sppOBD;$('#obdoff').onclick=obdOff;
+$('#gpsble').onclick=bleGPS;$('#gpsoff').onclick=()=>{const d=gps.dev;gps.dev=null;if(d)d.gatt.disconnect();gpsSt('Not connected.');$('#gpsoff').hidden=true;$('#gpsble').hidden=false};
+$('#phone').onclick=phoneGPS;
+$('#gopro').onclick=goPro;$('#gpoff').onclick=()=>{const d=gp.dev;gp.dev=null;clearInterval(gp.ka);if(d)d.gatt.disconnect();gpSt('Not connected.');$('#gpoff').hidden=true;$('#gopro').hidden=false};
+$('#go').onclick=()=>run?stopRun():startRun();
+$('#todyno').onclick=toDyno;
+$('#dlcsv').onclick=()=>save(last.csv,last.base+'.csv','text/csv');
+$('#dlgpx').onclick=()=>save(last.gpx,last.base+'.gpx','application/gpx+xml');
+$('#share').onclick=()=>navigator.share({files:files(last),title:last.base}).catch(()=>{});
+addEventListener('beforeunload',e=>{if(run){e.preventDefault();e.returnValue=''}});
+caps();
+try{$('#veh').value=localStorage.getItem('dyno-rec-veh')||''}catch{/* no storage */}
+try{const o=JSON.parse(localStorage.getItem('dyno-rec-last')||'null');if(o&&(o.csv||o.gpx)){last=o;showOut(o,true)}}catch{/* none kept */}
+count(location.pathname);
+</script>
+</body></html>

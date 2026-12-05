@@ -234,6 +234,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
    <label class="drop" id="gdrop"><input type="file" id="gps" accept=".gpx,.csv,.txt" class="vh"><b>RaceBox, Dragy or GPX</b><span>Drop a GPS file or click to browse</span></label>
    </div>
    <button class="btn" id="demo" type="button">Try a demo log</button>
+   <p class="hint" id="rechint" style="margin:6px 0 0">No log yet? Record one with <a href="https://apps.apple.com/us/app/virtual-dyno-logger/id6836195189">Dyno Logger for iPhone</a> or, on Android, the <a href="record/">web logger</a> in Chrome.</p>
    <div class="msg" id="msg"></div><div class="msg" id="gmsg"></div>
    <div id="wx" hidden>
     <div id="wxgps" hidden>
@@ -1330,6 +1331,8 @@ else{
   acShow();if(acc)loadCars();
 }
 render();showShared();openDrive();addEventListener("hashchange",()=>{showShared();openDrive()});
+// A run handed over by the web logger (record/, same site): its CSV and GPX, loaded as the iPhone app's dynoRun() does.
+try{const h=sessionStorage.getItem('dyno-handoff');if(h){sessionStorage.removeItem('dyno-handoff');const o=JSON.parse(h);dynoRun({csv:o.csv||'',csvName:o.csvName,gpx:o.gpx||'',gpxName:o.gpxName})}}catch{/* nothing handed over */}
 count(location.pathname);
 // Installable and usable with no signal: sw.js keeps a copy of the page. Service workers need http(s), so a file:// copy skips this.
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
