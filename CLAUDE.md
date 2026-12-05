@@ -7,6 +7,7 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
 ## Layout
 
 - `index.html` is the entire site: inline CSS and JS in one readable file. Edit it directly.
+- `record/index.html` is the web logger for Android (see the Web logger bullet below), a second self-contained page.
 - `CNAME` contains `dyno.turboloser.co`. Pages needs it; do not delete it.
 - `tools/` holds the browser checks (see `tools/README.md`). Nothing in it is deployed. `.github/workflows/checks.yml` runs
   `smoke.py`, `functional.py` (generated logs only, no `DYNO_LOG`), `contract.py` against Dragon Drive's main and an icons
@@ -263,6 +264,22 @@ https://dyno.turboloser.co (GitHub Pages, served from `main`). The repo is publi
   builds a GPX from it and calls `dynoRun()` with the car's values through `carVals()` (also what `pickCar()` uses), tagged `car`,
   then takes the hash out of the address bar. Dragon Drive keeps only a lighter copy of a drive (a point every 8 m or 3 s), so the
   numbers are rougher than from a full track. `functional.py`'s `dragon_drive_link` checks it.
+- **Web logger** (`record/index.html`, https://dyno.turboloser.co/record/; the owner's request 2026-12-05: an Android stand-in
+  until the Dyno Logger is in the Play Store). Its own page, not part of `index.html`, in the same look (it copies the tokens and
+  reads `dyno-phosphor`). It records what the iPhone app records and writes the same two files (virtual-dyno-logger Core's
+  `EngineLog.csv` and `GPX.document`, ported to JS; keep them in step if the app's format changes): ELM327 adapters over Web
+  Bluetooth (the app's FFF0/FFE0/18F0/vLinker services) or Web Serial over classic Bluetooth RFCOMM (Chrome 137+ on Android), the
+  app's poll loop (fast RPM/speed/pedal/MAP, slow baro/ambient/fuel every 30 polls, seeded at Record), a RaceBox (UBX data message)
+  or NMEA GPS on the Nordic UART service, the phone's Geolocation, and a GoPro (Open GoPro BLE: clock, shutter, keep-alive). The
+  better source wins: phone fixes are dropped while a Bluetooth GPS has given a fix in the last 2 s. What a web page cannot do, it
+  says in "This Browser": no barometer (so no `Phone Pressure` or `<dl:relalt>`), and no recording with the phone locked or the
+  page hidden (Chrome stops Geolocation and freezes the page after about a minute), so it holds a screen wake lock and warns about
+  time spent hidden. No weather or car columns: the dyno fetches the weather from the GPS track and has its own garage. "Open in
+  Virtual Dyno" puts `{csv, csvName, gpx, gpxName}` in sessionStorage `dyno-handoff` and goes to `../`, where the last lines of
+  `index.html`'s script hand it to `dynoRun()` once. The last run is kept in localStorage `dyno-rec-last` (and the vehicle name in
+  `dyno-rec-veh`). GoatCounter: a page view and `rec-start`/`rec-stop` events, under the same host test. iPhones are shown the App
+  Store link. Load Data's `#rechint` links it and the App Store app. `tools/recorder.py` checks it with simulated devices (CI runs it);
+  it has **not been tried on a real Android phone or real adapters yet**.
 - **Density altitude inputs.** The air density comes from the `da`, `temp` and `humid` fields (DA is filled in
   automatically until the user types in it). Its pressure comes from, in order: the log's "Ambient Pressure" column
   (`atm.baro`, a measurement, so it always wins), then the weather answer's sea-level pressure (`pressure_msl`)
