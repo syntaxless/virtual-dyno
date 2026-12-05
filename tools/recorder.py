@@ -1,4 +1,5 @@
-"""Checks for the web logger (record/index.html), the Android stand-in for the Dyno Logger iPhone app.
+"""Checks for the Dyno Logger's web version (record/index.html in syntaxless/virtual-dyno-logger-site, served at
+dynologger.turboloser.co/record/), the Android stand-in for the iPhone app, and its hand-off to this dyno (#r= links).
 
 Headless Chromium has no Bluetooth devices or moving GPS, so the init script below fakes them behind the real Web
 Bluetooth and Geolocation calls: an ELM327 adapter on the usual FFF0 serial service that answers a simulated 4.8 s
@@ -7,10 +8,14 @@ phone's GPS at 1 Hz. The page's own code then records a run, and the CSV and GPX
 iPhone app's format and loaded into the real dyno through "Open in Virtual Dyno".
 
 Run: python tools/recorder.py   (takes about 30 s; the pull is played in real time)
+The logger site is read from LOGGER_SITE, else ../virtual-dyno-logger-site next to this repo. The dyno's own address,
+https://dyno.turboloser.co/, is answered from this repo's files, so "Open in Virtual Dyno" lands on the page under test.
 """
 import asyncio
 import functools
 import http.server
+import os
+import pathlib
 import re
 import sys
 import threading
@@ -122,11 +127,11 @@ FAKES = r"""
 
 
 class Site:
-    """The repo over http on localhost: Web Bluetooth and the wake lock need a secure context, which localhost is."""
-    def __init__(self):
+    """A folder over http on localhost: Web Bluetooth and the wake lock need a secure context, which localhost is."""
+    def __init__(self, root):
         class H(http.server.SimpleHTTPRequestHandler):
             def log_message(self, *a): pass
-        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=str(REPO)))
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(H, directory=str(root)))
         self.url = f"http://127.0.0.1:{self.srv.server_port}/"
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
@@ -135,7 +140,15 @@ class Site:
 
 
 async def record_run(browser, site):
-    ctx = await browser.new_context(viewport={"width": 412, "height": 900})
+    ctx = await browser.new_context(viewport={"width": 412, "height": 900}, service_workers="block")
+    async def dyno(route):
+        path = route.request.url.split("#")[0].split("?")[0][len("https://dyno.turboloser.co/"):] or "index.html"
+        f = REPO / path
+        if f.is_file():
+            await route.fulfill(path=str(f))
+        else:
+            await route.fulfill(status=404, body="")
+    await ctx.route("https://dyno.turboloser.co/**", dyno)
     pg = await ctx.new_page()
     errs = []
     pg.on("pageerror", lambda e: errs.append(str(e)))
@@ -205,21 +218,21 @@ async def record_run(browser, site):
           and out["gopro"].index("03 01 01 01") < out["gopro"].index("03 01 01 00"), str(out["gopro"]))
     check("Save and Share are offered", await pg.is_visible("#dlcsv") and await pg.is_visible("#dlgpx"))
 
-    # Hand the run to the dyno on the same site.
+    # Hand the run to the dyno in a #r= link.
     await pg.click("#todyno")
-    await pg.wait_for_url(site.url)
+    await pg.wait_for_url("https://dyno.turboloser.co/**")
     await pg.wait_for_timeout(COUNTUP_MS + 1500)
     res = await pg.evaluate("""({pull: document.querySelector('#pull') && document.querySelector('#pull').textContent,
         hp: document.querySelector('#s1') && document.querySelector('#s1').textContent,
         msg: document.querySelector('#msg').textContent, gmsg: document.querySelector('#gmsg').textContent,
-        left: sessionStorage.getItem('dyno-handoff')})""")
+        left: location.href})""")
     hp = re.search(r"(\d[\d,]*)", res["hp"] or "")
     hpv = int(hp.group(1).replace(",", "")) if hp else 0
     check("Open in Virtual Dyno loads the run: a pull is found and power is worked out",
           "Pull 1" in (res["pull"] or "") and 100 < hpv < 1500, str(res))
     print("     dyno:", res["pull"], "|", res["hp"], "|", res["msg"][:160], "|", res["gmsg"][:160])
     check("the dyno also loaded the GPS track", "GPS matched to this pull" in res["gmsg"], res["gmsg"])
-    check("the handoff is used once", res["left"] is None)
+    check("the #r= data is taken out of the address once loaded", res["left"] == "https://dyno.turboloser.co/", res["left"])
     check("no page errors", not errs, "; ".join(errs))
     await ctx.close()
 
@@ -250,8 +263,18 @@ async def plain_browsers(browser, site):
     await ctx.close()
 
 
+def redirect():
+    page = (REPO / "record" / "index.html").read_text()
+    check("dyno.turboloser.co/record/ forwards to dynologger.turboloser.co/record/",
+          'location.replace("https://dynologger.turboloser.co/record/"' in page and "url=https://dynologger.turboloser.co/record/" in page)
+
+
 async def main():
-    site = Site()
+    root = pathlib.Path(os.environ.get("LOGGER_SITE") or REPO.parent / "virtual-dyno-logger-site").resolve()
+    if not (root / "record" / "index.html").is_file():
+        sys.exit(f"No web logger at {root}/record/index.html: check out syntaxless/virtual-dyno-logger-site there or set LOGGER_SITE")
+    redirect()
+    site = Site(root)
     async with async_playwright() as p:
         browser = await p.chromium.launch(args=LAUNCH_ARGS)
         steps = [record_run, plain_browsers]

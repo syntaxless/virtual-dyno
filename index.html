@@ -234,7 +234,7 @@ input[type=range]::-moz-range-thumb{width:12px;height:20px;background:var(--fg);
    <label class="drop" id="gdrop"><input type="file" id="gps" accept=".gpx,.csv,.txt" class="vh"><b>RaceBox, Dragy or GPX</b><span>Drop a GPS file or click to browse</span></label>
    </div>
    <button class="btn" id="demo" type="button">Try a demo log</button>
-   <p class="hint" id="rechint" style="margin:6px 0 0">No log yet? Record one with <a href="https://apps.apple.com/us/app/virtual-dyno-logger/id6836195189">Dyno Logger for iPhone</a> or, on Android, the <a href="record/">web logger</a> in Chrome.</p>
+   <p class="hint" id="rechint" style="margin:6px 0 0">No log yet? Record one with <a href="https://apps.apple.com/us/app/virtual-dyno-logger/id6836195189">Dyno Logger for iPhone</a> or, on Android, the <a href="https://dynologger.turboloser.co/record/">web version</a> in Chrome.</p>
    <div class="msg" id="msg"></div><div class="msg" id="gmsg"></div>
    <div id="wx" hidden>
     <div id="wxgps" hidden>
@@ -1151,6 +1151,14 @@ async function openDrive(){const m=/^#d=([\w-]+)$/.exec(location.hash);if(!m)ret
       .map(p=>`<trkpt lat="${+p[0]}" lon="${+p[1]}">${p[4]!=null&&isFinite(p[4])?`<ele>${+p[4]}</ele>`:''}<time>${new Date(+p[2]).toISOString()}</time>${p[3]!=null&&isFinite(p[3])?`<speed>${+p[3]}</speed>`:''}</trkpt>`).join('')+'</trkseg></trk></gpx>';
     dynoRun({gpx,gpxName:x(o.n||'Dragon Drive drive').slice(0,80)+'.gpx',car:carVals(o.car)});history.replaceState(null,'',location.pathname);return true}
   catch(e){M.className='msg err';M.textContent='That Dragon Drive link is damaged or cut off. Open it again from the drive.';return true}}
+/* A run from the Dyno Logger's web version (dynologger.turboloser.co/record/, the Android stand-in for the iPhone app). Its "Open
+   in Virtual Dyno" opens https://dyno.turboloser.co/#r=<data>: JSON {v:1, csv, csvName, gpx, gpxName}, deflated and base64url like a
+   shared chart, so the files never reach a server. It loads as the iPhone app's dynoRun() does, then the hash is taken out. */
+async function openRun(){const m=/^#r=([\w-]+)$/.exec(location.hash);if(!m)return false;const M=$('#msg');
+  try{const o=JSON.parse(await zip(b64u.dec(m[1]),true));if(o.v!==1||!(o.csv||o.gpx))throw new Error('bad');
+    const nm=(v,e)=>String(v||'run'+e).replace(/[^\w .-]/g,'').slice(0,80)||'run'+e;
+    dynoRun({csv:String(o.csv||''),csvName:nm(o.csvName,'.csv'),gpx:String(o.gpx||''),gpxName:nm(o.gpxName,'.gpx')});history.replaceState(null,'',location.pathname);return true}
+  catch(e){M.className='msg err';M.textContent='That Dyno Logger link is damaged or cut off. Open it again from the logger, or load the saved files.';return true}}
 async function showShared(){const m=/^#c=([\w-]+)$/.exec(location.hash);if(!m)return;const M=$('#msg');
   try{const o=JSON.parse(await zip(b64u.dec(m[1]),true));if(o.v!==1||!Array.isArray(o.c)||o.c.length<2)throw new Error('bad');
     AX=o.u=='MPH'?{u:'MPH',bin:2,tick:10,span:15}:{u:'RPM',bin:100,tick:500,span:1000};
@@ -1330,9 +1338,7 @@ else{
   $('#gcar').onchange=pickCar;$('#carsave').onclick=saveCar;
   acShow();if(acc)loadCars();
 }
-render();showShared();openDrive();addEventListener("hashchange",()=>{showShared();openDrive()});
-// A run handed over by the web logger (record/, same site): its CSV and GPX, loaded as the iPhone app's dynoRun() does.
-try{const h=sessionStorage.getItem('dyno-handoff');if(h){sessionStorage.removeItem('dyno-handoff');const o=JSON.parse(h);dynoRun({csv:o.csv||'',csvName:o.csvName,gpx:o.gpx||'',gpxName:o.gpxName})}}catch{/* nothing handed over */}
+render();showShared();openDrive();openRun();addEventListener("hashchange",()=>{showShared();openDrive();openRun()});
 count(location.pathname);
 // Installable and usable with no signal: sw.js keeps a copy of the page. Service workers need http(s), so a file:// copy skips this.
 if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
